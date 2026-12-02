@@ -1,0 +1,844 @@
+{
+  "name": "Comptoral : le pipeline vit tout seul",
+  "nodes": [
+    {
+      "id": "b59f55b4-44e7-4166-8220-4585974d4335",
+      "name": "Chaque jour ouvré à 8 h",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        304
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * 1-5"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "9e199fb8-a724-400c-be1b-efdaf1ffa4c3",
+      "name": "Lire les affaires ouvertes",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        304
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.hubapi.com/crm/v3/objects/deals/search",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "hubspotAppToken",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ filterGroups: [{ filters: [{ propertyName: \"pipeline\", operator: \"EQ\", value: \"default\" }, { propertyName: \"dealstage\", operator: \"IN\", values: [\"appointmentscheduled\", \"qualifiedtobuy\", \"presentationscheduled\", \"decisionmakerboughtin\", \"contractsent\"] }] }], properties: [\"dealname\", \"dealstage\", \"amount\", \"closedate\", \"createdate\", \"mission_comptable\", \"source_lead\", \"hs_v2_date_entered_current_stage\", \"hs_date_entered_appointmentscheduled\", \"hs_date_entered_qualifiedtobuy\", \"hs_date_entered_presentationscheduled\", \"hs_date_entered_decisionmakerboughtin\", \"hs_date_entered_contractsent\"], limit: 100 }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1500,
+      "executeOnce": true
+    },
+    {
+      "id": "cfc3c071-7a3c-475f-af2d-29acf25d409b",
+      "name": "Lire les leads chauds sans affaire",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        448,
+        304
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.hubapi.com/crm/v3/objects/contacts/search",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "hubspotAppToken",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ filterGroups: [{ filters: [{ propertyName: \"lifecyclestage\", operator: \"EQ\", value: \"salesqualifiedlead\" }, { propertyName: \"score_lead\", operator: \"GTE\", value: \"70\" }, { propertyName: \"hs_lead_status\", operator: \"IN\", values: [\"NEW\", \"ATTEMPTED_TO_CONTACT\", \"CONNECTED\", \"IN_PROGRESS\"] }] }], properties: [\"firstname\", \"lastname\", \"hs_lead_status\", \"besoin_comptable\", \"source_lead\", \"score_lead\"], limit: 100 }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1500,
+      "executeOnce": true
+    },
+    {
+      "id": "a577fd40-f24c-4e35-9de5-9ddf840acd53",
+      "name": "Lire les contacts sans suite depuis un an",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        672,
+        304
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.hubapi.com/crm/v3/objects/contacts/search",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "hubspotAppToken",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ filterGroups: [{ filters: [{ propertyName: \"date_entree_lead\", operator: \"LT\", value: String(Date.now() - 365 * 86400000) }, { propertyName: \"lifecyclestage\", operator: \"IN\", values: [\"lead\", \"marketingqualifiedlead\", \"salesqualifiedlead\"] }] }], properties: [\"email\"], limit: 100 }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1500,
+      "executeOnce": true
+    },
+    {
+      "id": "0f3b3a72-f3cc-4abf-aed8-6efeed293f47",
+      "name": "Lire les entreprises sans suite depuis un an",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        896,
+        304
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.hubapi.com/crm/v3/objects/companies/search",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "hubspotAppToken",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ filterGroups: [{ filters: [{ propertyName: \"date_entree_lead\", operator: \"LT\", value: String(Date.now() - 365 * 86400000) }, { propertyName: \"lifecyclestage\", operator: \"IN\", values: [\"lead\", \"marketingqualifiedlead\", \"salesqualifiedlead\"] }] }], properties: [\"name\"], limit: 100 }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1500,
+      "executeOnce": true
+    },
+    {
+      "id": "1760458a-a16d-4faa-af11-b215a451aeac",
+      "name": "Chercher des sociétés du Rhône",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1120,
+        304
+      ],
+      "parameters": {
+        "url": "=https://recherche-entreprises.api.gouv.fr/search?activite_principale=43.21A,43.22A,43.32A,43.34Z,41.20A,56.10A,56.10C,56.30Z,47.71Z,47.11F,47.59B,46.90Z,47.91B,70.22Z,62.01Z,73.11Z,74.10Z,71.12B,96.02A,86.90E,49.41A&departement=69&etat_administratif=A&tranche_effectif_salarie=00,01,02,03,11,12&minimal=true&include=siege&per_page=25&page={{ 1 + Math.floor(Math.random() * 300) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput",
+      "executeOnce": true
+    },
+    {
+      "id": "9d57b0e4-7fab-445b-95e2-e9b84ec22701",
+      "name": "Retenir des sociétés candidates",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1344,
+        304
+      ],
+      "parameters": {
+        "jsCode": "// De vraies sociétés du Rhône : siège dans le département, actives, personnes morales, sans opposition à la prospection.\n// Six candidates tirées au hasard ; le contrôle des doublons vient juste après.\nconst r = $('Chercher des sociétés du Rhône').first().json;\nconst liste = Array.isArray(r.results) ? r.results : [];\nconst bonnes = liste.filter((x) => {\n  const s = x.siege || {};\n  return s.departement === '69' && (x.etat_administratif || 'A') === 'A' && String(x.nature_juridique || '').startsWith('5')\n    && x.statut_diffusion === 'O' && x.opposition_diffusion_commerciale !== true && /^[0-9]{9}$/.test(String(x.siren || ''))\n    && ['00', '01', '02', '03', '11', '12'].includes(String(x.tranche_effectif_salarie || ''));\n});\nfor (let i = bonnes.length - 1; i > 0; i--) {\n  const j = Math.floor(Math.random() * (i + 1));\n  const t = bonnes[i]; bonnes[i] = bonnes[j]; bonnes[j] = t;\n}\nconst candidates = bonnes.slice(0, 6).map((x) => {\n  const s = x.siege || {};\n  return {\n    siren: String(x.siren), nom: String(x.nom_raison_sociale || x.nom_complet || ''), naf: String(x.activite_principale || ''),\n    effectif: String(x.tranche_effectif_salarie || ''), creation: String(x.date_creation || ''), cp: String(s.code_postal || ''),\n    ville: String(s.libelle_commune || ''), adresse: String(s.adresse || '')\n  };\n});\nreturn [{ json: { lues: liste.length, retenues: bonnes.length, candidates, sirens: candidates.length ? candidates.map((c) => c.siren) : ['000000000'] } }];\n"
+      }
+    },
+    {
+      "id": "f5e565ef-77ab-445e-ad5b-63aa9e70783d",
+      "name": "Écarter les sociétés déjà suivies",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1568,
+        304
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.hubapi.com/crm/v3/objects/companies/search",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "hubspotAppToken",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ filterGroups: [{ filters: [{ propertyName: \"siren\", operator: \"IN\", values: $json.sirens }] }], properties: [\"siren\"], limit: 10 }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1500,
+      "onError": "continueRegularOutput",
+      "executeOnce": true
+    },
+    {
+      "id": "2fbc0662-b7cc-4521-9ff4-7ef7a2a93200",
+      "name": "Décider la journée",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1792,
+        304
+      ],
+      "parameters": {
+        "jsCode": "// La journée du cabinet, tirée au sort avec des taux écrits, sans IA. Les affaires avancent, se gagnent ou se perdent,\n// les leads chauds sont rappelés, un à trois nouveaux leads arrivent, et un lead sans suite depuis un an s'en va.\nconst t = Date.now();\nconst JOUR = 86400000;\nconst PROPRIO = 'ID_PROPRIETAIRE_HUBSPOT';\nconst hasard = (choix) => {\n  const total = choix.reduce((s, c) => s + c[1], 0);\n  let x = Math.random() * total;\n  for (const c of choix) { x = x - c[1]; if (x < 0) return c[0]; }\n  return choix[choix.length - 1][0];\n};\n\n// 1. Les affaires ouvertes. Par jour ouvré, chaque étape a sa chance d'avancer et sa chance de se perdre :\n// près de 45 % d'affaires gagnées au bout du compte, six semaines de cycle en moyenne.\nconst ETAPES = ['appointmentscheduled', 'qualifiedtobuy', 'presentationscheduled', 'decisionmakerboughtin', 'contractsent'];\nconst TAUX = {\n  appointmentscheduled: { avance: 0.14, perte: 0.015 },\n  qualifiedtobuy: { avance: 0.13, perte: 0.02 },\n  presentationscheduled: { avance: 0.10, perte: 0.035 },\n  decisionmakerboughtin: { avance: 0.11, perte: 0.025 },\n  contractsent: { avance: 0.20, perte: 0.015 }\n};\nconst MOTIFS = {\n  debut: [['garde_son_expert_comptable_actuel', 45], ['projet_reporte_a_l_an_prochain', 40], ['honoraires_juges_trop_eleves', 15]],\n  milieu: [['honoraires_juges_trop_eleves', 40], ['plus_de_reponse_apres_la_proposition', 35], ['garde_son_expert_comptable_actuel', 15], ['projet_reporte_a_l_an_prochain', 10]],\n  fin: [['plus_de_reponse_apres_la_proposition', 50], ['honoraires_juges_trop_eleves', 30], ['projet_reporte_a_l_an_prochain', 20]]\n};\n// Les affaires importées avant la mise en route n'ont pas d'historique d'étape : elles peuvent bouger dès le premier passage.\nconst IMPORT = Date.parse('2026-12-02T18:30:00Z');\nconst lues = $('Lire les affaires ouvertes').first().json;\nconst affaires = (lues.results || []).filter((d) => (d.properties || {}).source_lead !== 'test_du_portfolio');\nconst mouvements = [];\nfor (const d of affaires) {\n  const p = d.properties || {};\n  const taux = TAUX[p.dealstage];\n  if (!taux) continue;\n  const entree = Date.parse(p.hs_v2_date_entered_current_stage || p['hs_date_entered_' + p.dealstage] || p.createdate || '') || 0;\n  if (entree >= IMPORT && t - entree < 2 * JOUR) continue;\n  const x = Math.random();\n  let issue = '';\n  if (x < taux.perte) issue = 'perdu';\n  else if (x < taux.perte + taux.avance) issue = p.dealstage === 'contractsent' ? 'gagne' : 'avance';\n  if (!issue) continue;\n  const rang = ETAPES.indexOf(p.dealstage);\n  mouvements.push({\n    id: String(d.id), nom: p.dealname || '', de: p.dealstage, issue, montant: Number(p.amount) || 0, mission: p.mission_comptable || '',\n    cloture: p.closedate || '', vers: issue === 'gagne' ? 'closedwon' : issue === 'perdu' ? 'closedlost' : ETAPES[rang + 1],\n    motif: issue === 'perdu' ? hasard(MOTIFS[rang <= 1 ? 'debut' : rang <= 3 ? 'milieu' : 'fin']) : ''\n  });\n}\n\n// 2. Les leads chauds sans affaire : le commercial rappelle. Tentative, échange, puis rendez-vous ou lead écarté.\nconst APPELS = {\n  NEW: [['ATTEMPTED_TO_CONTACT', 0.30], ['CONNECTED', 0.20]],\n  ATTEMPTED_TO_CONTACT: [['CONNECTED', 0.22], ['BAD_TIMING', 0.03]],\n  CONNECTED: [['AFFAIRE', 0.18], ['BAD_TIMING', 0.05], ['UNQUALIFIED', 0.03]],\n  IN_PROGRESS: [['AFFAIRE', 0.18], ['BAD_TIMING', 0.05], ['UNQUALIFIED', 0.03]]\n};\nconst appels = [];\nfor (const c of ($('Lire les leads chauds sans affaire').first().json.results || [])) {\n  const p = c.properties || {};\n  const regles = APPELS[p.hs_lead_status];\n  if (!regles || p.source_lead === 'test_du_portfolio') continue;\n  let x = Math.random();\n  let vers = '';\n  for (const r of regles) { if (x < r[1]) { vers = r[0]; break; } x = x - r[1]; }\n  if (!vers) continue;\n  appels.push({\n    id: String(c.id), de: p.hs_lead_status, vers, prenom: p.firstname || '', nom: p.lastname || '',\n    besoin: p.besoin_comptable || '', source: p.source_lead || '', score: Number(p.score_lead) || 0\n  });\n}\n\n// 3. Les nouveaux leads : de vraies sociétés du Rhône absentes du CRM, un contact fictif, le score de la démo.\nconst suivies = new Set(($('Écarter les sociétés déjà suivies').first().json.results || []).map((r) => String((r.properties || {}).siren || '')));\nconst candidates = ($('Retenir des sociétés candidates').first().json.candidates || []).filter((c) => !suivies.has(c.siren));\nconst PETITS = ['de', 'du', 'des', 'la', 'le', 'les', 'et', 'en', 'au', 'aux', 'sur', 'sous', 'à'];\nconst maj = (m) => m.replace(/(^|[(-])([a-zà-ÿ])/g, (x, a, b) => a + b.toUpperCase());\nconst titre = (s) => (s !== s.toUpperCase() ? s : s.toLowerCase().split(' ').map((m, i) => {\n  if (i > 0 && PETITS.includes(m)) return m;\n  if (i > 0 && (m.startsWith(\"d'\") || m.startsWith(\"l'\"))) return m.slice(0, 2) + maj(m.slice(2));\n  return maj(m);\n}).join(' '));\nconst VAL = {\n  'Bâtiment': 'batiment', 'Restauration': 'restauration', 'Commerce': 'commerce', 'Services aux entreprises': 'services_aux_entreprises',\n  'Services aux particuliers': 'services_aux_particuliers', 'Transport': 'transport', 'Santé': 'sante', 'Autre': 'autre',\n  'Tenue comptable': 'tenue_comptable', 'Création de société': 'creation_de_societe', 'Paie': 'paie', 'Conseil': 'conseil',\n  'Ce mois-ci': 'ce_mois_ci', 'Ce trimestre': 'ce_trimestre', 'Je me renseigne': 'je_me_renseigne',\n  'Formulaire du site': 'formulaire_du_site', 'Recommandation': 'recommandation', 'Salon et événement': 'salon_et_evenement'\n};\nconst EFF_LIB = { '00': '0 salarié', '01': '1 à 2 salariés', '02': '3 à 5 salariés', '03': '6 à 9 salariés', '11': '10 à 19 salariés', '12': '20 à 49 salariés' };\nconst EFF_VAL = { '00': '0_salarie', '01': '1_a_2_salaries', '02': '3_a_5_salaries', '03': '6_a_9_salaries', '11': '10_a_19_salaries', '12': '20_a_49_salaries' };\nconst EFF_NB = { '00': 0, '01': 2, '02': 4, '03': 8, '11': 15, '12': 30 };\nconst HONO = { '00': 1800, '01': 2400, '02': 3000, '03': 4200, '11': 6000, '12': 8400 };\nconst COEF = { 'Tenue comptable': 1, 'Création de société': 0.8, 'Paie': 0.5, 'Conseil': 0.4 };\nconst PTS_BESOIN = { 'Tenue comptable': 15, 'Création de société': 15, 'Paie': 10, 'Conseil': 6 };\nconst PTS_ECH = { 'Ce mois-ci': 25, 'Ce trimestre': 12, 'Je me renseigne': 0 };\nconst F = ['Sarah', 'Léa', 'Manon', 'Chloé', 'Inès', 'Emma', 'Clara', 'Anaïs', 'Pauline', 'Sophie', 'Laura', 'Marion', 'Nadia', 'Justine', 'Hélène', 'Margaux'];\nconst H = ['Julien', 'Thomas', 'Nicolas', 'Antoine', 'Maxime', 'Hugo', 'Lucas', 'Romain', 'Mehdi', 'Karim', 'Alexandre', 'Yanis', 'Bastien', 'Florian', 'Quentin', 'Olivier'];\nconst NOMS = ['Martin', 'Bernard', 'Moreau', 'Laurent', 'Girard', 'Roux', 'Fournier', 'Morel', 'Mercier', 'Blanc', 'Garnier', 'Chevalier', 'Faure', 'Rousseau', 'Lambert', 'Bonnet', 'Fontaine', 'Perrin'];\nconst plat = (s) => s.toLowerCase().normalize('NFD').replace(/[^a-z]/g, '');\nconst auj = DateTime.now().setZone('Europe/Paris');\nconst maintenant = new Date(t).toISOString();\nconst nouveaux = [];\nfor (const c of candidates.slice(0, hasard([[1, 30], [2, 45], [3, 25]]))) {\n  const div = parseInt(c.naf.slice(0, 2), 10) || 0;\n  const secteur = div >= 41 && div <= 43 ? 'Bâtiment' : div >= 45 && div <= 47 ? 'Commerce' : div >= 49 && div <= 53 ? 'Transport'\n    : div >= 55 && div <= 56 ? 'Restauration' : div >= 58 && div <= 82 ? 'Services aux entreprises' : div >= 86 && div <= 88 ? 'Santé'\n    : div >= 90 && div <= 96 ? 'Services aux particuliers' : 'Autre';\n  const jeune = c.creation >= auj.minus({ years: 3 }).toISODate();\n  const besoin = hasard(jeune ? [['Tenue comptable', 45], ['Création de société', 15], ['Paie', 22], ['Conseil', 18]] : [['Tenue comptable', 50], ['Création de société', 5], ['Paie', 25], ['Conseil', 20]]);\n  const echeance = hasard([['Ce mois-ci', 25], ['Ce trimestre', 40], ['Je me renseigne', 35]]);\n  const source = hasard([['Formulaire du site', 60], ['Recommandation', 25], ['Salon et événement', 15]]);\n  const pts = {\n    societe: 15,\n    taille: { '01': 15, '02': 15, '03': 15, '11': 12, '12': 8 }[c.effectif] || 6,\n    age: jeune ? 10 : c.creation >= auj.minus({ years: 10 }).toISODate() ? 5 : 0,\n    secteur: ['Bâtiment', 'Restauration', 'Commerce', 'Services aux entreprises'].includes(secteur) ? 10 : 4,\n    zone: c.cp.startsWith('6900') || c.cp === '69100' ? 10 : 7\n  };\n  const profil = pts.societe + pts.taille + pts.age + pts.secteur + pts.zone;\n  const intention = PTS_BESOIN[besoin] + PTS_ECH[echeance];\n  const score = profil + intention;\n  const detail = 'Profil ' + profil + '/60 (société ' + pts.societe + ', taille ' + pts.taille + ', âge ' + pts.age + ', secteur ' + pts.secteur + ', zone ' + pts.zone\n    + ') · Intention ' + intention + '/40 (' + besoin + ' ' + PTS_BESOIN[besoin] + ', ' + echeance.toLowerCase() + ' ' + PTS_ECH[echeance] + ')';\n  const montant = Math.round((HONO[c.effectif] * COEF[besoin]) / 100) * 100;\n  const femme = Math.random() < 0.5;\n  const prenom = (femme ? F : H)[Math.floor(Math.random() * 16)];\n  const nom = NOMS[Math.floor(Math.random() * NOMS.length)];\n  const poste = (femme ? ['Gérante', 'Présidente', 'Directrice administrative et financière', 'Co-fondatrice'] : ['Gérant', 'Président', 'Directeur administratif et financier', 'Co-fondateur'])[Math.floor(Math.random() * 4)];\n  const email = plat(prenom) + '.' + plat(nom) + '.' + String(Math.floor(10000 + Math.random() * 90000)) + '@example.com';\n  const cycle = score >= 70 ? 'opportunity' : score >= 40 ? 'marketingqualifiedlead' : 'lead';\n  const societe = titre(c.nom);\n  const ville = titre(c.ville);\n  nouveaux.push({\n    siren: c.siren, email, score, chaud: score >= 70, societe, ville, prenom, nom, besoin, echeance, source, montant,\n    entreprise: {\n      name: societe, city: ville, zip: c.cp, address: titre(c.adresse.split(' ' + c.cp)[0]), country: 'France', numberofemployees: EFF_NB[c.effectif],\n      siren: c.siren, code_naf: c.naf, secteur_activite: VAL[secteur], tranche_effectif: EFF_VAL[c.effectif], date_creation_societe: c.creation || undefined,\n      source_lead: VAL[source], score_lead: score, detail_score: detail, lifecyclestage: cycle, date_entree_lead: maintenant, hubspot_owner_id: PROPRIO\n    },\n    contact: {\n      firstname: prenom, lastname: nom, email, jobtitle: poste, source_lead: VAL[source], besoin_comptable: VAL[besoin], echeance_projet: VAL[echeance],\n      score_lead: score, lifecyclestage: cycle, hs_lead_status: 'NEW', date_entree_lead: maintenant, hubspot_owner_id: PROPRIO\n    },\n    affaire: score < 70 ? null : {\n      reference_demo: 'vie-' + c.siren, dealname: societe + ' · ' + besoin, amount: montant, pipeline: 'default', dealstage: 'appointmentscheduled',\n      closedate: new Date(t + 30 * JOUR).toISOString(), mission_comptable: VAL[besoin], source_lead: VAL[source], date_entree_lead: maintenant, hubspot_owner_id: PROPRIO\n    },\n    tache: score < 70 ? null : {\n      hs_timestamp: new Date(t + JOUR).toISOString(), hs_task_subject: 'Rappeler ' + prenom + ' ' + nom + ' (' + societe + '), lead ' + score + '/100',\n      hs_task_body: 'Lead arrivé par ' + source.toLowerCase() + '. ' + detail + '. Besoin : ' + besoin.toLowerCase() + ', ' + echeance.toLowerCase() + '.',\n      hs_task_status: 'NOT_STARTED', hs_task_priority: 'HIGH', hs_task_type: 'CALL', hubspot_owner_id: PROPRIO\n    }\n  });\n}\n\n// 4. Le ménage : un lead resté sans suite plus d'un an quitte le CRM (corbeille HubSpot, récupérable 90 jours).\nconst archives = {\n  contacts: ($('Lire les contacts sans suite depuis un an').first().json.results || []).map((r) => String(r.id)),\n  companies: ($('Lire les entreprises sans suite depuis un an').first().json.results || []).map((r) => String(r.id))\n};\nfor (let k = appels.length - 1; k >= 0; k--) if (archives.contacts.includes(appels[k].id)) appels.splice(k, 1);\n\n// Ce qu'il faut relire avant d'écrire : les contacts, entreprises et tâches liés aux fiches qui bougent.\nconst lectures = [];\nconst lire = (de, vers, ids) => {\n  if (ids.length) lectures.push({ json: { lien: de + '>' + vers, url: 'https://api.hubapi.com/crm/v4/associations/' + de + '/' + vers + '/batch/read', body: { inputs: ids.map((id) => ({ id })) } } });\n};\nconst ids = mouvements.map((m) => m.id);\nlire('deals', 'contacts', ids);\nlire('deals', 'companies', ids);\nlire('deals', 'tasks', ids);\nlire('contacts', 'companies', appels.filter((a) => a.vers === 'AFFAIRE').map((a) => a.id));\nlire('contacts', 'tasks', appels.filter((a) => ['AFFAIRE', 'BAD_TIMING', 'UNQUALIFIED'].includes(a.vers)).map((a) => a.id));\n// Rien à relire : un appel neutre garde la suite en marche pour les nouveaux leads.\nif (!lectures.length) lectures.push({ json: { lien: 'aucun', url: 'https://api.hubapi.com/crm/v3/objects/deals/search', body: { limit: 1, properties: ['dealname'] } } });\nlectures[0].json.plan = {\n  jour: auj.toISODate(), affaires_lues: affaires.length, affaires_total: Number(lues.total) || affaires.length,\n  mouvements, appels, nouveaux, archives\n};\nreturn lectures;\n"
+      }
+    },
+    {
+      "id": "1e7bb7fd-1406-458d-b53c-aa6cb0ce314a",
+      "name": "Lire les liens des fiches",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2016,
+        304
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.url }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "hubspotAppToken",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {
+          "timeout": 15000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1500
+    },
+    {
+      "id": "95f0d9b1-4023-432a-897a-d5b87b9f3c3f",
+      "name": "Lister les fiches à relire",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2240,
+        304
+      ],
+      "parameters": {
+        "jsCode": "// Les noms, cycles de vie et tâches dont la journée a besoin, relus par lots de 100.\nconst demandes = $('Décider la journée').all();\nconst reponses = $('Lire les liens des fiches').all();\nconst liens = {};\ndemandes.forEach((d, i) => {\n  if (d.json.lien === 'aucun') return;\n  const rep = (reponses[i] || {}).json || {};\n  liens[d.json.lien] = {};\n  for (const r of (rep.results || [])) liens[d.json.lien][String(r.from.id)] = (r.to || []).map((x) => String(x.toObjectId));\n});\nconst cibles = (cle) => Object.values(liens[cle] || {}).flat();\nconst unique = (l) => [...new Set(l)];\nconst lectures = [];\nconst lire = (type, ids, proprietes) => {\n  for (let k = 0; k < ids.length; k += 100) {\n    lectures.push({ json: { type, url: 'https://api.hubapi.com/crm/v3/objects/' + type + '/batch/read', body: { properties: proprietes, inputs: ids.slice(k, k + 100).map((id) => ({ id })) } } });\n  }\n};\nlire('contacts', unique(cibles('deals>contacts')), ['firstname', 'lastname', 'hs_lead_status', 'lifecyclestage']);\nlire('companies', unique(cibles('deals>companies').concat(cibles('contacts>companies'))), ['name', 'tranche_effectif', 'lifecyclestage']);\nlire('tasks', unique(cibles('deals>tasks').concat(cibles('contacts>tasks'))), ['hs_task_status', 'hs_task_subject']);\nif (!lectures.length) lectures.push({ json: { type: 'aucun', url: 'https://api.hubapi.com/crm/v3/objects/deals/search', body: { limit: 1, properties: ['dealname'] } } });\nlectures[0].json.liens = liens;\nreturn lectures;\n"
+      }
+    },
+    {
+      "id": "7be8a07e-8bdd-4720-b573-15d018913147",
+      "name": "Relire les fiches liées",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2464,
+        304
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.url }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "hubspotAppToken",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {
+          "timeout": 15000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1500
+    },
+    {
+      "id": "97f14e5c-28a9-4ac0-ae27-5f8c5e462b4a",
+      "name": "Préparer la première passe",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2688,
+        304
+      ],
+      "parameters": {
+        "jsCode": "// Tout ce qui s'écrit sans attendre un identifiant : étapes, statuts, cycles de vie, tâches closes, nouveaux leads, ménage.\nconst plan = $('Décider la journée').first().json.plan;\nconst liens = $('Lister les fiches à relire').first().json.liens || {};\nconst fiches = { contacts: {}, companies: {}, tasks: {} };\nconst reponses = $('Relire les fiches liées').all();\n$('Lister les fiches à relire').all().forEach((d, i) => {\n  if (!fiches[d.json.type]) return;\n  for (const r of ((((reponses[i] || {}).json) || {}).results || [])) fiches[d.json.type][String(r.id)] = r.properties || {};\n});\nconst t = Date.now();\nconst JOUR = 86400000;\nconst PROPRIO = 'ID_PROPRIETAIRE_HUBSPOT';\nconst maintenant = new Date(t).toISOString();\nconst premier = (cle, id) => ((liens[cle] || {})[id] || [])[0] || '';\nconst ouvertes = (cle, id) => ((liens[cle] || {})[id] || []).filter((x) => fiches.tasks[x] && fiches.tasks[x].hs_task_status !== 'COMPLETED');\nconst MISSION = { tenue_comptable: 'Tenue comptable', creation_de_societe: 'Création de société', paie: 'Paie', conseil: 'Conseil' };\nconst COEF = { 'Tenue comptable': 1, 'Création de société': 0.8, 'Paie': 0.5, 'Conseil': 0.4 };\nconst HONO = { '0_salarie': 1800, '1_a_2_salaries': 2400, '3_a_5_salaries': 3000, '6_a_9_salaries': 4200, '10_a_19_salaries': 6000, '20_a_49_salaries': 8400 };\nconst MOTIF = {\n  garde_son_expert_comptable_actuel: 'Garde son expert-comptable actuel', projet_reporte_a_l_an_prochain: \"Projet reporté à l'an prochain\",\n  honoraires_juges_trop_eleves: 'Honoraires jugés trop élevés', plus_de_reponse_apres_la_proposition: 'Plus de réponse après la proposition'\n};\nconst ETAPE = { qualifiedtobuy: 'Rendez-vous fixé', presentationscheduled: 'Proposition envoyée', decisionmakerboughtin: 'Négociation', contractsent: 'Lettre de mission envoyée' };\nconst SUJET = { qualifiedtobuy: 'Préparer le rendez-vous avec', presentationscheduled: 'Relancer la proposition de', decisionmakerboughtin: 'Ajuster la proposition de', contractsent: 'Obtenir la signature de la lettre de mission de' };\nconst TYPE = { qualifiedtobuy: 'TODO', presentationscheduled: 'CALL', decisionmakerboughtin: 'TODO', contractsent: 'CALL' };\nconst DELAI = { qualifiedtobuy: [2, 4], presentationscheduled: [4, 7], decisionmakerboughtin: [2, 4], contractsent: [2, 5] };\nconst CLOTURE = { qualifiedtobuy: 35, presentationscheduled: 25, decisionmakerboughtin: 18, contractsent: 10 };\nconst STATUT = { ATTEMPTED_TO_CONTACT: \"tentative d'appel\", CONNECTED: 'joint au téléphone', BAD_TIMING: 'pas le bon moment', UNQUALIFIED: 'lead écarté' };\nconst euros = (n) => Number(n).toLocaleString('fr-FR') + ' €';\nconst propre = (o) => Object.fromEntries(Object.entries(o).filter((e) => e[1] !== '' && e[1] !== null && e[1] !== undefined));\n// Une échéance tombe un jour ouvré, à 9 h, heure de Paris.\nconst echeance = (de, a) => {\n  let d = DateTime.now().setZone('Europe/Paris').plus({ days: de + Math.floor(Math.random() * (a - de + 1)) }).set({ hour: 9, minute: 0, second: 0, millisecond: 0 });\n  while (d.weekday > 5) d = d.plus({ days: 1 });\n  return d.toUTC().toISO();\n};\nconst tache = (vers, qui, societe, texte, montant) => ({\n  hs_timestamp: echeance(DELAI[vers][0], DELAI[vers][1]), hs_task_subject: SUJET[vers] + ' ' + (qui || 'la direction') + ' (' + societe + ')',\n  hs_task_body: 'Étape : ' + ETAPE[vers].toLowerCase() + '. ' + texte, hs_task_status: 'NOT_STARTED',\n  hs_task_priority: montant >= 3000 ? 'HIGH' : 'MEDIUM', hs_task_type: TYPE[vers], hubspot_owner_id: PROPRIO\n});\n\nconst maj = { deals: {}, contacts: {}, companies: {}, tasks: {} };\nconst ecrire = (type, id, props) => { if (id) maj[type][id] = Object.assign(maj[type][id] || {}, props); };\nconst clore = (ids) => ids.forEach((id) => ecrire('tasks', id, { hs_task_status: 'COMPLETED' }));\nconst taches = [];\nconst notes = [];\nconst affaires = [];\nconst nouveauxLiens = [];\nconst journal = [];\n\n// Les affaires qui bougent : la tâche en cours se ferme, la suivante s'ouvre, une affaire close garde une note.\nfor (const m of plan.mouvements) {\n  const contact = premier('deals>contacts', m.id);\n  const entreprise = premier('deals>companies', m.id);\n  const c = fiches.contacts[contact] || {};\n  const e = fiches.companies[entreprise] || {};\n  const qui = ((c.firstname || '') + ' ' + (c.lastname || '')).trim();\n  const societe = e.name || m.nom.split(' · ')[0];\n  const mission = MISSION[m.mission] || 'Tenue comptable';\n  clore(ouvertes('deals>tasks', m.id));\n  if (m.issue === 'avance') {\n    ecrire('deals', m.id, { dealstage: m.vers, closedate: new Date(Math.max(Date.parse(m.cloture) || 0, t + CLOTURE[m.vers] * JOUR)).toISOString() });\n    if (contact && c.hs_lead_status !== 'OPEN_DEAL' && c.lifecyclestage !== 'customer') ecrire('contacts', contact, { hs_lead_status: 'OPEN_DEAL' });\n    taches.push({ affaire: { id: m.id }, contact, entreprise, props: tache(m.vers, qui, societe, mission + ', ' + euros(m.montant) + ' HT par an.', m.montant) });\n    journal.push(m.nom + ' : ' + ETAPE[m.vers].toLowerCase());\n  } else if (m.issue === 'gagne') {\n    ecrire('deals', m.id, { dealstage: 'closedwon', closedate: maintenant });\n    if (contact) ecrire('contacts', contact, { lifecyclestage: 'customer', hs_lead_status: 'CONNECTED' });\n    if (entreprise && e.lifecyclestage !== 'customer') ecrire('companies', entreprise, { lifecyclestage: 'customer' });\n    notes.push({ affaire: { id: m.id }, contact, entreprise, props: { hs_timestamp: maintenant, hubspot_owner_id: PROPRIO,\n      hs_note_body: 'Lettre de mission signée : ' + mission.toLowerCase() + ', ' + euros(m.montant) + ' HT par an. Démarrage au prochain exercice.' } });\n    journal.push(m.nom + ' : gagnée, ' + euros(m.montant) + ' HT par an');\n  } else {\n    const motif = MOTIF[m.motif] || '';\n    ecrire('deals', m.id, { dealstage: 'closedlost', closedate: maintenant, motif_perte: m.motif, closed_lost_reason: motif });\n    if (contact && c.lifecyclestage !== 'customer') ecrire('contacts', contact, { hs_lead_status: m.motif === 'projet_reporte_a_l_an_prochain' ? 'BAD_TIMING' : 'UNQUALIFIED' });\n    notes.push({ affaire: { id: m.id }, contact, entreprise, props: { hs_timestamp: maintenant, hubspot_owner_id: PROPRIO, hs_note_body: 'Affaire perdue : ' + motif.toLowerCase() + '.' } });\n    journal.push(m.nom + ' : perdue, ' + motif.toLowerCase());\n  }\n}\n\n// Les leads chauds rappelés : un rendez-vous ouvre une affaire, un refus ferme la tâche de rappel.\nfor (const a of plan.appels) {\n  const qui = (a.prenom + ' ' + a.nom).trim();\n  if (a.vers !== 'AFFAIRE') {\n    ecrire('contacts', a.id, { hs_lead_status: a.vers });\n    if (a.vers === 'BAD_TIMING' || a.vers === 'UNQUALIFIED') clore(ouvertes('contacts>tasks', a.id));\n    journal.push(qui + ' : ' + STATUT[a.vers]);\n    continue;\n  }\n  const entreprise = premier('contacts>companies', a.id);\n  const e = fiches.companies[entreprise] || {};\n  if (!entreprise || !e.name) continue;\n  const mission = MISSION[a.besoin] || 'Tenue comptable';\n  const montant = Math.round(((HONO[e.tranche_effectif] || 2400) * COEF[mission]) / 100) * 100;\n  const ref = 'vie-c' + a.id;\n  affaires.push({\n    reference_demo: ref, dealname: e.name + ' · ' + mission, amount: montant, pipeline: 'default', dealstage: 'qualifiedtobuy',\n    closedate: new Date(t + CLOTURE.qualifiedtobuy * JOUR).toISOString(), mission_comptable: a.besoin || 'tenue_comptable',\n    source_lead: a.source, date_entree_lead: maintenant, hubspot_owner_id: PROPRIO\n  });\n  ecrire('contacts', a.id, { lifecyclestage: 'opportunity', hs_lead_status: 'OPEN_DEAL' });\n  if (!['customer', 'opportunity'].includes(e.lifecyclestage)) ecrire('companies', entreprise, { lifecyclestage: 'opportunity' });\n  clore(ouvertes('contacts>tasks', a.id));\n  nouveauxLiens.push({ de: 'deals', vers: 'contacts', from: { ref }, to: a.id }, { de: 'deals', vers: 'companies', from: { ref }, to: entreprise });\n  taches.push({ affaire: { ref }, contact: a.id, entreprise, props: tache('qualifiedtobuy', qui, e.name, mission + ', ' + euros(montant) + ' HT par an.', montant) });\n  journal.push(e.name + ' : rendez-vous fixé avec ' + qui + ', ' + euros(montant) + ' HT par an');\n}\n\n// Les nouveaux leads : entreprise et contact, puis l'affaire et le rappel à 24 h dès 70 points.\nfor (const n of plan.nouveaux) {\n  nouveauxLiens.push({ de: 'contacts', vers: 'companies', from: { email: n.email }, to: { siren: n.siren } });\n  if (n.affaire) {\n    affaires.push(n.affaire);\n    nouveauxLiens.push({ de: 'deals', vers: 'contacts', from: { ref: n.affaire.reference_demo }, to: { email: n.email } },\n      { de: 'deals', vers: 'companies', from: { ref: n.affaire.reference_demo }, to: { siren: n.siren } });\n    taches.push({ affaire: { ref: n.affaire.reference_demo }, contact: { email: n.email }, entreprise: { siren: n.siren }, props: n.tache });\n  }\n  journal.push('Nouveau lead : ' + n.societe + ' (' + n.ville + '), ' + n.score + '/100' + (n.chaud ? ', affaire de ' + euros(n.montant) + ' HT par an' : ''));\n}\n\n// Des lots de 100 au plus, un par type d'écriture.\nconst lots = [];\nconst envoyer = (role, chemin, inputs) => {\n  for (let k = 0; k < inputs.length; k += 100) lots.push({ json: { role, url: 'https://api.hubapi.com' + chemin, body: { inputs: inputs.slice(k, k + 100) } } });\n};\nenvoyer('entreprises', '/crm/v3/objects/companies/batch/upsert', plan.nouveaux.map((n) => ({ idProperty: 'siren', id: n.siren, properties: propre(n.entreprise) })));\nenvoyer('contacts', '/crm/v3/objects/contacts/batch/upsert', plan.nouveaux.map((n) => ({ idProperty: 'email', id: n.email, properties: propre(n.contact) })));\nenvoyer('affaires', '/crm/v3/objects/deals/batch/upsert', affaires.map((a) => ({ idProperty: 'reference_demo', id: a.reference_demo, properties: propre(a) })));\nfor (const type of ['deals', 'contacts', 'companies', 'tasks']) {\n  envoyer('mise à jour ' + type, '/crm/v3/objects/' + type + '/batch/update', Object.entries(maj[type]).map((e) => ({ id: e[0], properties: e[1] })));\n}\nenvoyer('ménage contacts', '/crm/v3/objects/contacts/batch/archive', plan.archives.contacts.map((id) => ({ id })));\nenvoyer('ménage entreprises', '/crm/v3/objects/companies/batch/archive', plan.archives.companies.map((id) => ({ id })));\nif (!lots.length) lots.push({ json: { role: 'aucun', url: 'https://api.hubapi.com/crm/v3/objects/deals/search', body: { limit: 1, properties: ['dealname'] } } });\nlots[0].json.suite = { taches, notes, nouveauxLiens, journal };\nreturn lots;\n"
+      }
+    },
+    {
+      "id": "3bebc5aa-efee-43dd-bf5d-1e167277cc25",
+      "name": "Écrire, première passe",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2912,
+        304
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.url }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "hubspotAppToken",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1500
+    },
+    {
+      "id": "ce4bd0a8-e8b5-451c-89cf-c01e4a0bd7c8",
+      "name": "Préparer la seconde passe",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3136,
+        304
+      ],
+      "parameters": {
+        "jsCode": "// Les fiches créées ont maintenant un identifiant : le contact rejoint son entreprise, l'affaire ses fiches,\n// puis viennent les tâches du commercial et les notes des affaires closes.\nconst suite = $('Préparer la première passe').first().json.suite;\nconst reponses = $('Écrire, première passe').all();\nconst ids = { siren: {}, email: {}, ref: {} };\n$('Préparer la première passe').all().forEach((d, i) => {\n  for (const r of ((((reponses[i] || {}).json) || {}).results || [])) {\n    const p = r.properties || {};\n    if (d.json.role === 'entreprises' && p.siren) ids.siren[p.siren] = String(r.id);\n    if (d.json.role === 'contacts' && p.email) ids.email[String(p.email).toLowerCase()] = String(r.id);\n    if (d.json.role === 'affaires' && p.reference_demo) ids.ref[p.reference_demo] = String(r.id);\n  }\n});\nconst id = (x) => {\n  if (!x) return '';\n  if (typeof x === 'string') return x;\n  if (x.id) return String(x.id);\n  if (x.siren) return ids.siren[x.siren] || '';\n  if (x.email) return ids.email[x.email.toLowerCase()] || '';\n  return ids.ref[x.ref] || '';\n};\nconst relier = (paires) => paires.filter((p) => p[0]).map((p) => ({ to: { id: p[0] }, types: [{ associationCategory: 'HUBSPOT_DEFINED', associationTypeId: p[1] }] }));\nconst taches = suite.taches.map((x) => ({ properties: x.props, associations: relier([[id(x.affaire), 216], [id(x.contact), 204], [id(x.entreprise), 192]]) })).filter((x) => x.associations.length);\nconst notes = suite.notes.map((x) => ({ properties: x.props, associations: relier([[id(x.affaire), 214], [id(x.contact), 202], [id(x.entreprise), 190]]) })).filter((x) => x.associations.length);\nconst groupes = {};\nfor (const l of suite.nouveauxLiens) {\n  const de = id(l.from);\n  const vers = id(l.to);\n  if (!de || !vers) continue;\n  const cle = l.de + '/' + l.vers;\n  groupes[cle] = (groupes[cle] || []).concat([{ from: { id: de }, to: { id: vers } }]);\n}\nconst lots = [];\nconst envoyer = (role, chemin, inputs) => {\n  for (let k = 0; k < inputs.length; k += 100) lots.push({ json: { role, url: 'https://api.hubapi.com' + chemin, body: { inputs: inputs.slice(k, k + 100) } } });\n};\nfor (const cle of Object.keys(groupes)) envoyer('liens ' + cle, '/crm/v4/associations/' + cle + '/batch/associate/default', groupes[cle]);\nenvoyer('tâches', '/crm/v3/objects/tasks/batch/create', taches);\nenvoyer('notes', '/crm/v3/objects/notes/batch/create', notes);\nif (!lots.length) lots.push({ json: { role: 'aucun', url: 'https://api.hubapi.com/crm/v3/objects/deals/search', body: { limit: 1, properties: ['dealname'] } } });\nlots[0].json.bilan = { journal: suite.journal, taches: taches.length, notes: notes.length, sans_fiche: suite.taches.length - taches.length };\nreturn lots;\n"
+      }
+    },
+    {
+      "id": "be4e405f-731c-48fb-9b07-d22bfd700318",
+      "name": "Écrire, seconde passe",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3360,
+        304
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.url }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "hubspotAppToken",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1500
+    },
+    {
+      "id": "84f4f733-34a1-4894-b036-fbfc1422e5ab",
+      "name": "Faire le compte rendu",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3584,
+        304
+      ],
+      "parameters": {
+        "jsCode": "// Le bilan du jour. Une écriture refusée par HubSpot fait échouer l'exécution : l'erreur se voit tout de suite dans n8n.\nconst plan = $('Décider la journée').first().json.plan;\nconst bilan = $('Préparer la seconde passe').first().json.bilan;\nconst erreurs = [];\nconst verifier = (demandes, reponses) => demandes.forEach((d, i) => {\n  if (d.json.role === 'aucun') return;\n  const r = (reponses[i] || {}).json || {};\n  const liste = Array.isArray(r.errors) ? r.errors : [];\n  if (r.status === 'error' || liste.length) erreurs.push(d.json.role + ' : ' + String(r.message || liste.map((e) => e.message).join(' ; ')).slice(0, 300));\n});\nverifier($('Préparer la première passe').all(), $('Écrire, première passe').all());\nverifier($('Préparer la seconde passe').all(), $('Écrire, seconde passe').all());\nconst m = plan.mouvements;\nconst resume = {\n  jour: plan.jour,\n  affaires_ouvertes_lues: plan.affaires_lues,\n  avancees: m.filter((x) => x.issue === 'avance').length,\n  gagnees: m.filter((x) => x.issue === 'gagne').length,\n  perdues: m.filter((x) => x.issue === 'perdu').length,\n  signe_ce_jour: m.filter((x) => x.issue === 'gagne').reduce((s, x) => s + x.montant, 0),\n  leads_rappeles: plan.appels.length,\n  rendez_vous: plan.appels.filter((a) => a.vers === 'AFFAIRE').length,\n  nouveaux_leads: plan.nouveaux.length,\n  nouveaux_leads_chauds: plan.nouveaux.filter((n) => n.chaud).length,\n  leads_archives: plan.archives.contacts.length + plan.archives.companies.length,\n  taches_creees: bilan.taches,\n  notes_creees: bilan.notes,\n  attention: plan.affaires_total > 100 ? 'Plus de 100 affaires ouvertes : seules les 100 premières ont été lues.' : '',\n  journal: bilan.journal,\n  erreurs\n};\nif (erreurs.length) throw new Error('HubSpot a refusé ' + erreurs.length + ' écriture(s) : ' + erreurs.join(' | '));\nreturn [{ json: resume }];\n"
+      }
+    },
+    {
+      "id": "23d9f514-bb6d-4cb6-84ee-cc5d3f76b3ba",
+      "name": "Présentation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -64,
+        -288
+      ],
+      "parameters": {
+        "content": "## Comptoral : le pipeline vit tout seul\nPar **Elie LISSODA**, automatisation marketing · [elie.koudujob.com](https://elie.koudujob.com)\n\nChaque jour ouvré à 8 h, n8n fait vivre le CRM du cabinet. Les affaires avancent, se gagnent ou se perdent avec des taux réalistes. Les leads chauds sont rappelés. Un à trois nouveaux leads arrivent : de vraies sociétés du Rhône, lues dans l'annuaire de l'État. Le tableau de bord HubSpot reste à jour tout seul.\n\n**Les règles** : près de 45 % d'affaires gagnées, six semaines de cycle en moyenne. Chaque étape ferme sa tâche et ouvre la suivante. Un lead sans suite depuis un an quitte le CRM.\n\n**Mise en route** : relier la clé HubSpot (sociétés, contacts, affaires, tâches, notes), puis publier.\n\nUne question ? Je suis disponible sur [elie.koudujob.com](https://elie.koudujob.com) 😉",
+        "color": 2,
+        "width": 600,
+        "height": 386
+      }
+    },
+    {
+      "id": "3e78d353-1538-442b-be23-bc68e88f83e3",
+      "name": "Étape 1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -48,
+        160
+      ],
+      "parameters": {
+        "content": "### 1. Planifier\nDu lundi au vendredi à 8 h, heure de Paris.",
+        "color": 7,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "a6cfb081-192c-48eb-a4ce-b5d147d43798",
+      "name": "Étape 2",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        176,
+        160
+      ],
+      "parameters": {
+        "content": "### 2. Affaires ouvertes\nLe pipeline du cabinet, sans les fiches de test.",
+        "color": 4,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "657a53ee-6271-4832-b878-a8276b79c0cb",
+      "name": "Étape 3",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        400,
+        160
+      ],
+      "parameters": {
+        "content": "### 3. Leads chauds\n70 points et plus, pas encore d'affaire.",
+        "color": 4,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "834e593b-9708-463d-b308-fdc8cf04806e",
+      "name": "Étape 4",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        624,
+        160
+      ],
+      "parameters": {
+        "content": "### 4. Contacts anciens\nSans suite depuis plus d'un an.",
+        "color": 4,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "2d040e58-25d1-4981-99fc-46778cb9f475",
+      "name": "Étape 5",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        848,
+        160
+      ],
+      "parameters": {
+        "content": "### 5. Entreprises anciennes\nMêmes critères, côté entreprises.",
+        "color": 4,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "9ba8f5cc-6eac-4184-8a09-a4015a821b63",
+      "name": "Étape 6",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1072,
+        160
+      ],
+      "parameters": {
+        "content": "### 6. Annuaire de l'État\nUne page au hasard de sociétés du Rhône.",
+        "color": 4,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "c7498118-706a-4cf1-b61e-0b657014e58c",
+      "name": "Étape 7",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1296,
+        160
+      ],
+      "parameters": {
+        "content": "### 7. Candidates\nActives, personnes morales, sans opposition.",
+        "color": 7,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "17f7cbdf-a069-49db-8666-3b94dd0dfabf",
+      "name": "Étape 8",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1520,
+        160
+      ],
+      "parameters": {
+        "content": "### 8. Doublons\nUne société déjà suivie n'est jamais reprise.",
+        "color": 4,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "bb60d02d-0257-4e6e-8a9f-3ce6d7c906e3",
+      "name": "Étape 9",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1744,
+        160
+      ],
+      "parameters": {
+        "content": "### 9. Décider\nDes probabilités écrites, aucune IA.",
+        "color": 7,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "588ccf12-0620-4c5b-ac5a-c0301c9e7951",
+      "name": "Étape 10",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1968,
+        160
+      ],
+      "parameters": {
+        "content": "### 10. Liens\nContacts, entreprises et tâches des fiches qui bougent.",
+        "color": 4,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "e12426eb-2ab1-46b4-a09b-91a5cb2bf362",
+      "name": "Étape 11",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2192,
+        160
+      ],
+      "parameters": {
+        "content": "### 11. Lister\nCe qu'il faut relire, par lots de 100.",
+        "color": 7,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "eedfa216-c4ce-4af8-a814-893c116e0460",
+      "name": "Étape 12",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2416,
+        160
+      ],
+      "parameters": {
+        "content": "### 12. Relire\nNoms, cycles de vie, tâches ouvertes.",
+        "color": 4,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "cdee877e-7842-4b6a-85e6-3c8e3aaaff60",
+      "name": "Étape 13",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2640,
+        160
+      ],
+      "parameters": {
+        "content": "### 13. Préparer\nÉtapes, statuts, nouveaux leads, ménage.",
+        "color": 7,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "be041094-4e06-4c97-a35a-f054a0d7864f",
+      "name": "Étape 14",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2864,
+        160
+      ],
+      "parameters": {
+        "content": "### 14. Écrire\nMises à jour et créations, en lots.",
+        "color": 3,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "6a5e67f4-efbd-49c0-93a7-4cf6ce7fd37d",
+      "name": "Étape 15",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        3088,
+        160
+      ],
+      "parameters": {
+        "content": "### 15. Relier\nLes identifiants créés relient les fiches.",
+        "color": 7,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "d61d19ca-607c-4167-b4b7-9ab460de53bd",
+      "name": "Étape 16",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        3312,
+        160
+      ],
+      "parameters": {
+        "content": "### 16. Écrire\nTâches, notes et associations.",
+        "color": 3,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "e5975fac-44f9-4462-8e6a-2d20436f25a8",
+      "name": "Étape 17",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        3536,
+        160
+      ],
+      "parameters": {
+        "content": "### 17. Bilan\nUne écriture refusée fait échouer l'exécution.",
+        "color": 7,
+        "width": 210,
+        "height": 130
+      }
+    }
+  ],
+  "connections": {
+    "Chaque jour ouvré à 8 h": {
+      "main": [
+        [
+          {
+            "node": "Lire les affaires ouvertes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire les affaires ouvertes": {
+      "main": [
+        [
+          {
+            "node": "Lire les leads chauds sans affaire",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire les leads chauds sans affaire": {
+      "main": [
+        [
+          {
+            "node": "Lire les contacts sans suite depuis un an",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire les contacts sans suite depuis un an": {
+      "main": [
+        [
+          {
+            "node": "Lire les entreprises sans suite depuis un an",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire les entreprises sans suite depuis un an": {
+      "main": [
+        [
+          {
+            "node": "Chercher des sociétés du Rhône",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chercher des sociétés du Rhône": {
+      "main": [
+        [
+          {
+            "node": "Retenir des sociétés candidates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Retenir des sociétés candidates": {
+      "main": [
+        [
+          {
+            "node": "Écarter les sociétés déjà suivies",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Écarter les sociétés déjà suivies": {
+      "main": [
+        [
+          {
+            "node": "Décider la journée",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Décider la journée": {
+      "main": [
+        [
+          {
+            "node": "Lire les liens des fiches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire les liens des fiches": {
+      "main": [
+        [
+          {
+            "node": "Lister les fiches à relire",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lister les fiches à relire": {
+      "main": [
+        [
+          {
+            "node": "Relire les fiches liées",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Relire les fiches liées": {
+      "main": [
+        [
+          {
+            "node": "Préparer la première passe",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Préparer la première passe": {
+      "main": [
+        [
+          {
+            "node": "Écrire, première passe",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Écrire, première passe": {
+      "main": [
+        [
+          {
+            "node": "Préparer la seconde passe",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Préparer la seconde passe": {
+      "main": [
+        [
+          {
+            "node": "Écrire, seconde passe",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Écrire, seconde passe": {
+      "main": [
+        [
+          {
+            "node": "Faire le compte rendu",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

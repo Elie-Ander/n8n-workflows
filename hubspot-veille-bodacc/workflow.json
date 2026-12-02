@@ -1,0 +1,813 @@
+{
+  "name": "Comptoral : veille BODACC du lundi",
+  "nodes": [
+    {
+      "id": "55917410-28be-4cc2-b494-71d7e49dc97d",
+      "name": "Chaque lundi à 8 h",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        304
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "weeksInterval": 1,
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 8,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "87034c76-208f-4f1c-b045-350a9c84afb8",
+      "name": "Fixer la semaine",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        304
+      ],
+      "parameters": {
+        "jsCode": "// Les créations publiées ces sept derniers jours, dans le Rhône.\nconst depuis = DateTime.now().setZone('Europe/Paris').minus({ days: 7 }).toISODate();\nconst where = 'familleavis=\"creation\" and numerodepartement=\"69\" and dateparution>=date' + \"'\" + depuis + \"'\";\nreturn [{ json: { depuis, where } }];"
+      }
+    },
+    {
+      "id": "fd8ca040-be0d-4192-9a08-d87135e42fcd",
+      "name": "Lire les créations au BODACC",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        448,
+        304
+      ],
+      "parameters": {
+        "url": "https://bodacc-datadila.opendatasoft.com/api/explore/v2.1/catalog/datasets/annonces-commerciales/records",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "where",
+              "value": "={{ $json.where }}"
+            },
+            {
+              "name": "order_by",
+              "value": "dateparution desc"
+            },
+            {
+              "name": "limit",
+              "value": "100"
+            },
+            {
+              "name": "select",
+              "value": "dateparution,commercant,ville,registre"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 20000,
+          "pagination": {
+            "pagination": {
+              "paginationMode": "updateAParameterInEachRequest",
+              "parameters": {
+                "parameters": [
+                  {
+                    "type": "qs",
+                    "name": "offset",
+                    "value": "={{ $pageCount * 100 }}"
+                  }
+                ]
+              },
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ ($response.body.results || []).length < 100 }}",
+              "limitPagesFetched": true,
+              "maxRequests": 10,
+              "requestInterval": 300
+            }
+          }
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "id": "efec2552-2ae7-4ced-a919-cf67a5f01e10",
+      "name": "Écarter les entrepreneurs individuels",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        304
+      ],
+      "parameters": {
+        "jsCode": "// Le BODACC publie aussi les entrepreneurs individuels (« NOM, Prénom ») : ce sont des personnes, ils sont écartés avant tout appel.\nconst annonces = $input.all().flatMap((i) => i.json.results || []);\nconst f = $('Fixer la semaine').first().json;\nconst ecartees = {};\nconst compte = (r) => { ecartees[r] = (ecartees[r] || 0) + 1; };\nconst vus = new Set();\nconst cands = [];\nannonces.forEach((a) => {\n  const siren = (a.registre || []).map(String).find((x) => /^[0-9]{9}$/.test(x));\n  if (!siren) return compte('sans SIREN');\n  if (vus.has(siren)) return compte('doublon');\n  if (String(a.commercant || '').includes(',')) return compte('entrepreneur individuel');\n  vus.add(siren);\n  cands.push({ siren, parution: a.dateparution });\n});\nconst commun = { depuis: f.depuis, annonces: annonces.length, ecartees };\nconst liste = cands.slice(0, 300);\nif (!liste.length) return [{ json: Object.assign({ siren: '' }, commun) }];\nreturn liste.map((c) => ({ json: Object.assign({}, c, commun) }));"
+      }
+    },
+    {
+      "id": "3000ebfe-9667-4f53-a41f-129e90d94fa3",
+      "name": "Lire la fiche SIRENE",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        896,
+        304
+      ],
+      "parameters": {
+        "url": "={{ \"https://recherche-entreprises.api.gouv.fr/search?per_page=1&q=\" + $json.siren }}",
+        "options": {
+          "timeout": 10000,
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 250
+            }
+          }
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "bd4d9fc5-6052-4cb8-aa27-ec241e8a8311",
+      "name": "Appliquer les règles RGPD et noter le profil",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        304
+      ],
+      "parameters": {
+        "jsCode": "// Règles écrites, aucune IA : société active, sans opposition, siège dans le Rhône. La veille ne connaît pas l'intention : le score porte sur le profil, sur 60.\n// Une adresse domiciliée « chez » une personne perd ce nom : aucune personne physique n'entre dans le CRM.\nconst cands = $('Écarter les entrepreneurs individuels').all().map((i) => i.json);\nconst fiches = $input.all().map((i) => i.json);\nconst base = cands[0] || {};\nconst ecartees = Object.assign({}, base.ecartees || {});\nconst compte = (r) => { ecartees[r] = (ecartees[r] || 0) + 1; };\nconst PETITS = ['de', 'du', 'des', 'la', 'le', 'les', 'et', 'en', 'au', 'aux', 'sur', 'sous', 'à'];\nconst maj = (m) => m.replace(/(^|[(-])([a-zà-ÿ])/g, (x, a, b) => a + b.toUpperCase());\nconst titre = (t) => (t !== t.toUpperCase() ? t : t.toLowerCase().split(' ').map((m, i) => {\n  if (i > 0 && PETITS.includes(m)) return m;\n  if (i > 0 && (m.startsWith(\"d'\") || m.startsWith(\"l'\"))) return m.slice(0, 2) + maj(m.slice(2));\n  return maj(m);\n}).join(' '));\nconst sansChez = (a) => a.replace(/^(chez|c\\/o)\\s+[^0-9]*/i, '').trim();\nconst auj = DateTime.now().setZone('Europe/Paris');\nconst EFF_LIB = { '00': '0 salarié', '01': '1 à 2 salariés', '02': '3 à 5 salariés', '03': '6 à 9 salariés', '11': '10 à 19 salariés', '12': '20 à 49 salariés' };\nconst EFF_NB = { '00': 0, '01': 2, '02': 4, '03': 8, '11': 15, '12': 30, '21': 75, '22': 150 };\nconst retenues = [];\ncands.forEach((c, i) => {\n  if (!c.siren) return;\n  const r = fiches[i] || {};\n  const fiche = Array.isArray(r.results) ? r.results.find((x) => x.siren === c.siren) : null;\n  if (!fiche) return compte('pas encore dans SIRENE');\n  const nature = String(fiche.nature_juridique || '');\n  const s = fiche.siege || {};\n  if (fiche.etat_administratif !== 'A') return compte('fermée');\n  if (!nature.startsWith('5')) return compte('pas une société commerciale');\n  if (fiche.opposition_diffusion_commerciale || fiche.statut_diffusion !== 'O') return compte('opposition à la prospection');\n  if (String(s.departement || '') !== '69') return compte('siège hors du Rhône');\n  const cp = String(s.code_postal || '');\n  const eff = String(fiche.tranche_effectif_salarie || '');\n  const creation = String(fiche.date_creation || '');\n  const naf = String(fiche.activite_principale || '');\n  const div = parseInt(naf.slice(0, 2), 10) || 0;\n  const secteur = div >= 41 && div <= 43 ? 'Bâtiment' : div >= 45 && div <= 47 ? 'Commerce' : div >= 49 && div <= 53 ? 'Transport'\n    : div >= 55 && div <= 56 ? 'Restauration' : div >= 58 && div <= 82 ? 'Services aux entreprises' : div >= 86 && div <= 88 ? 'Santé'\n    : div >= 90 && div <= 96 ? 'Services aux particuliers' : 'Autre';\n  const p = {\n    societe: 15,\n    taille: { '01': 15, '02': 15, '03': 15, '11': 12, '12': 8 }[eff] || 6,\n    age: creation >= auj.minus({ years: 3 }).toISODate() ? 10 : creation >= auj.minus({ years: 10 }).toISODate() ? 5 : 0,\n    secteur: ['Bâtiment', 'Restauration', 'Commerce', 'Services aux entreprises'].includes(secteur) ? 10 : 4,\n    zone: cp.startsWith('6900') || cp === '69100' ? 10 : 7\n  };\n  const score = p.societe + p.taille + p.age + p.secteur + p.zone;\n  retenues.push({\n    siren: c.siren, nom: titre(String(fiche.nom_raison_sociale || fiche.nom_complet || '')), ville: titre(String(s.libelle_commune || '')), cp,\n    adresse: titre(sansChez(String(s.adresse || '').split(' ' + cp)[0])), naf, secteur, tranche: EFF_LIB[eff] || '', salaries: EFF_NB[eff] === undefined ? null : EFF_NB[eff],\n    creation, parution: c.parution, score,\n    detail: 'Profil ' + score + '/60 (société ' + p.societe + ', taille ' + p.taille + ', âge ' + p.age + ', secteur ' + p.secteur + ', zone ' + p.zone + ') · Intention inconnue : lead de la veille BODACC'\n  });\n});\nretenues.sort((a, b) => b.score - a.score);\nreturn [{ json: { depuis: base.depuis, annonces: base.annonces || 0, ecartees, retenues } }];"
+      }
+    },
+    {
+      "id": "ea7ea958-d51d-4319-b778-8309ede546b7",
+      "name": "Chercher les SIREN déjà au CRM",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1344,
+        304
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.hubapi.com/crm/v3/objects/companies/search",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "hubspotAppToken",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ filterGroups: [{ filters: [{ propertyName: \"siren\", operator: \"IN\", values: $json.retenues.length ? $json.retenues.map(e => e.siren) : [\"000000000\"] }] }], properties: [\"siren\"], limit: 100 }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1500
+    },
+    {
+      "id": "d6c51575-b40c-44b2-b568-05c84f57c924",
+      "name": "Préparer les nouvelles fiches",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1568,
+        304
+      ],
+      "parameters": {
+        "jsCode": "// Une société déjà au CRM n'est jamais réécrite : seules les nouvelles entrent, en « Lead », source Veille BODACC.\nconst r = $('Appliquer les règles RGPD et noter le profil').first().json;\nconst deja = new Set(($input.first().json.results || []).map((x) => String((x.properties || {}).siren)));\nconst nouvelles = r.retenues.filter((e) => !deja.has(e.siren));\nconst VAL = {\n  'Bâtiment': 'batiment', 'Restauration': 'restauration', 'Commerce': 'commerce', 'Services aux entreprises': 'services_aux_entreprises',\n  'Services aux particuliers': 'services_aux_particuliers', 'Transport': 'transport', 'Santé': 'sante', 'Autre': 'autre',\n  '0 salarié': '0_salarie', '1 à 2 salariés': '1_a_2_salaries', '3 à 5 salariés': '3_a_5_salaries', '6 à 9 salariés': '6_a_9_salaries',\n  '10 à 19 salariés': '10_a_19_salaries', '20 à 49 salariés': '20_a_49_salaries'\n};\nconst propre = (o) => Object.fromEntries(Object.entries(o).filter((e) => e[1] !== '' && e[1] !== null && e[1] !== undefined));\nconst maintenant = new Date().toISOString();\nconst inputs = nouvelles.map((e) => ({ properties: propre({\n  name: e.nom, city: e.ville, zip: e.cp, address: e.adresse, country: 'France', numberofemployees: e.salaries, siren: e.siren, code_naf: e.naf,\n  secteur_activite: VAL[e.secteur], tranche_effectif: VAL[e.tranche], date_creation_societe: e.creation, source_lead: 'veille_bodacc',\n  score_lead: e.score, detail_score: e.detail, lifecyclestage: 'lead', date_entree_lead: maintenant, hubspot_owner_id: 'ID_PROPRIETAIRE_HUBSPOT'\n}) }));\nreturn [{ json: Object.assign({}, r, { nouvelles, deja: r.retenues.length - nouvelles.length, corps: { inputs } }) }];"
+      }
+    },
+    {
+      "id": "7fbb06e1-7a6f-408c-906a-0040d164b005",
+      "name": "De nouvelles sociétés ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1792,
+        304
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.nouvelles.length }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "9dc4e830-bbaa-43d6-97db-9b363b9334fb",
+      "name": "Créer les entreprises en Lead",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2016,
+        96
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.hubapi.com/crm/v3/objects/companies/batch/create",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "hubspotAppToken",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.corps) }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1500
+    },
+    {
+      "id": "e54842af-1327-4784-9a8a-5f93180f9628",
+      "name": "Choisir les dix meilleurs profils",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2240,
+        96
+      ],
+      "parameters": {
+        "jsCode": "// Les dix meilleurs profils reçoivent une tâche d'appel pour le lendemain à 10 h.\nconst p = $('Préparer les nouvelles fiches').first().json;\nconst ids = {};\n($input.first().json.results || []).forEach((x) => { ids[String((x.properties || {}).siren)] = x.id; });\nconst quand = DateTime.now().setZone('Europe/Paris').plus({ days: 1 }).set({ hour: 10, minute: 0, second: 0 }).toUTC().toISO();\nconst jour = (d) => DateTime.fromISO(d).setLocale('fr').toFormat('d LLLL yyyy');\nconst top = p.nouvelles.filter((e) => ids[e.siren]).slice(0, 10);\nconst inputs = top.map((e) => ({\n  properties: {\n    hs_timestamp: quand,\n    hs_task_subject: 'Appeler ' + e.nom + (e.creation ? ', société créée le ' + jour(e.creation) : ', société nouvelle') + ', profil ' + e.score + '/60',\n    hs_task_body: 'Création publiée au BODACC le ' + jour(e.parution) + '. ' + e.ville + ', NAF ' + e.naf + '. ' + e.detail + '.',\n    hs_task_status: 'NOT_STARTED', hs_task_priority: 'MEDIUM', hs_task_type: 'CALL', hubspot_owner_id: 'ID_PROPRIETAIRE_HUBSPOT'\n  },\n  associations: [{ to: { id: ids[e.siren] }, types: [{ associationCategory: 'HUBSPOT_DEFINED', associationTypeId: 192 }] }]\n}));\nreturn [{ json: { corps: { inputs }, creees: Object.keys(ids).length } }];"
+      }
+    },
+    {
+      "id": "f1ec653d-c4e2-4888-9185-7eda5506a58c",
+      "name": "Créer les tâches d'appel",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2464,
+        96
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.hubapi.com/crm/v3/objects/tasks/batch/create",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "hubspotAppToken",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.corps) }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1500,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "bb348325-e11c-4203-90ea-5d2a8c4f1cf8",
+      "name": "Rédiger le résumé",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2688,
+        304
+      ],
+      "parameters": {
+        "jsCode": "// Le compte rendu du lundi : ce que le BODACC a publié, ce qui a été écarté et pourquoi, ce qui entre dans HubSpot.\n// Une page par semaine dans la base Notion « veille BODACC », puis un message Slack court qui renvoie vers elle.\nconst p = $('Préparer les nouvelles fiches').first().json;\nconst creees = $('Créer les entreprises en Lead').isExecuted ? ($('Créer les entreprises en Lead').first().json.results || []) : [];\nconst taches = $(\"Créer les tâches d'appel\").isExecuted ? ($(\"Créer les tâches d'appel\").first().json.results || []).length : 0;\nconst NL = String.fromCharCode(10);\nconst auj = DateTime.now().setZone('Europe/Paris').setLocale('fr');\nconst depuis = DateTime.fromISO(p.depuis).setLocale('fr').toFormat('d LLLL');\nconst ids = {};\ncreees.forEach((x) => { ids[String((x.properties || {}).siren)] = x.id; });\nconst ajoutees = p.nouvelles.filter((e) => ids[e.siren]);\nconst nbEcartees = Object.values(p.ecartees).reduce((t, n) => t + n, 0);\nconst PL = { 'entrepreneur individuel': 'entrepreneurs individuels', 'doublon': 'doublons', 'fermée': 'fermées', 'pas une société commerciale': 'pas des sociétés commerciales', 'opposition à la prospection': 'oppositions à la prospection', 'siège hors du Rhône': 'sièges hors du Rhône' };\nconst POURQUOI = {\n  'entrepreneur individuel': 'des personnes physiques, jamais enregistrées',\n  'doublon': 'la même société publiée deux fois',\n  'sans SIREN': 'annonce sans numéro SIREN',\n  'pas encore dans SIRENE': \"trop récente pour l'annuaire, elle reviendra la semaine prochaine\",\n  'fermée': 'déjà fermée au répertoire',\n  'pas une société commerciale': 'association ou organisme public, hors de la cible',\n  'opposition à la prospection': 'la société refuse la prospection',\n  'siège hors du Rhône': 'siège hors du département'\n};\nconst raisons = Object.entries(p.ecartees).sort((a, b) => b[1] - a[1]);\nconst hubspot = (id) => 'https://app-eu1.hubspot.com/contacts/ID_PORTAIL_HUBSPOT/record/0-2/' + id;\n\n// Notion : 100 blocs au plus par page, la liste des sociétés est donc bornée à 60.\nconst t = (texte, gras, lien) => ({ type: 'text', text: lien ? { content: String(texte), link: { url: lien } } : { content: String(texte) }, annotations: { bold: !!gras } });\nconst bloc = (type, riche, plus) => ({ object: 'block', type, [type]: Object.assign({ rich_text: riche }, plus || {}) });\nconst blocs = [\n  bloc('callout', [t(p.annonces + ' créations publiées dans le Rhône depuis le ' + depuis, true), t(' · ' + p.retenues.length + ' gardées · ' + ajoutees.length + ' ajoutées au CRM · ' + taches + \" tâches d'appel\")], { icon: { type: 'emoji', emoji: '📰' }, color: 'blue_background' }),\n  bloc('heading_2', [t('Écartées, et pourquoi')]),\n  ...(raisons.length ? raisons.map(([r, n]) => bloc('bulleted_list_item', [t(n + ' ' + (n > 1 ? (PL[r] || r) : r), true), t(' : ' + (POURQUOI[r] || r))])) : [bloc('paragraph', [t('Aucune annonce écartée cette semaine.')])]),\n  bloc('heading_2', [t('Ajoutées au CRM')])\n];\nif (ajoutees.length) {\n  blocs.push(bloc('paragraph', [t('En « Lead », source Veille BODACC, classées par profil. Les dix premières ont une tâche d’appel demain à 10 h.')]));\n  ajoutees.slice(0, 60).forEach((e, i) => blocs.push(bloc('bulleted_list_item', [\n    t(e.nom, true, hubspot(ids[e.siren])), t(', ' + e.secteur.toLowerCase() + ' à ' + e.ville + ' · profil ' + e.score + '/60' + (i < taches ? ' · appel prévu' : ''))\n  ])));\n  if (ajoutees.length > 60) blocs.push(bloc('paragraph', [t('Et ' + (ajoutees.length - 60) + ' autres, dans la vue « Créations BODACC de la semaine » de HubSpot.')]));\n} else blocs.push(bloc('paragraph', [t('Aucune nouvelle société à ajouter cette semaine.')]));\nblocs.push(bloc('heading_2', [t('Déjà au CRM')]));\nblocs.push(bloc('paragraph', [t(p.deja ? p.deja + (p.deja > 1 ? ' sociétés déjà suivies par le cabinet : leurs fiches ne sont pas réécrites.' : ' société déjà suivie par le cabinet : sa fiche n’est pas réécrite.') : 'Aucune.')]));\nblocs.push(bloc('paragraph', [t('Sources : BODACC (DILA) et répertoire SIRENE (INSEE), Licence Ouverte. Aucune personne physique enregistrée.')], { color: 'gray' }));\n\n// Slack : l'essentiel, les trois meilleurs profils, puis le lien vers la page Notion (ajouté après sa création).\nconst esc = (x) => String(x).split('&').join('&amp;').split('<').join('&lt;').split('>').join('&gt;');\nconst slack_haut = [\n  { type: 'section', text: { type: 'mrkdwn', text: '*Veille BODACC du ' + auj.toFormat('cccc d LLLL') + '*' + NL + p.annonces + ' créations publiées dans le Rhône depuis le ' + depuis } },\n  { type: 'section', fields: [\n    { type: 'mrkdwn', text: '*Gardées*' + NL + p.retenues.length },\n    { type: 'mrkdwn', text: '*Écartées*' + NL + nbEcartees },\n    { type: 'mrkdwn', text: '*Ajoutées au CRM*' + NL + ajoutees.length },\n    { type: 'mrkdwn', text: \"*Tâches d'appel*\" + NL + taches }\n  ] }\n];\nif (ajoutees.length) slack_haut.push({ type: 'section', text: { type: 'mrkdwn', text: '*Meilleurs profils*' + NL + ajoutees.slice(0, 3).map((e) => '• <' + hubspot(ids[e.siren]) + '|' + esc(e.nom) + '>, ' + esc(e.secteur.toLowerCase() + ' à ' + e.ville) + ', ' + e.score + '/60').join(NL) } });\nconst slack_bas = [{ type: 'context', elements: [{ type: 'mrkdwn', text: 'Données BODACC et SIRENE, Licence Ouverte. Aucune personne physique enregistrée.' }] }];\n\nreturn [{ json: {\n  titre: 'Veille du ' + auj.toFormat('cccc d LLLL yyyy'), lundi: auj.toISODate(),\n  annonces: p.annonces, gardees: p.retenues.length, ecartees: nbEcartees, deja: p.deja, creees: ajoutees.length, taches,\n  blocs, slack_haut, slack_bas, slack_texte: 'Veille BODACC : ' + ajoutees.length + ' nouvelles sociétés dans HubSpot'\n} }];\n"
+      }
+    },
+    {
+      "id": "1dd640e2-455d-4f37-8ca7-556a52c41d8e",
+      "name": "Présentation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -64,
+        -288
+      ],
+      "parameters": {
+        "content": "## Comptoral : veille BODACC des créations de sociétés\nPar **Elie LISSODA**, automatisation marketing · [elie.koudujob.com](https://elie.koudujob.com)\n\nChaque lundi, n8n lit les créations de sociétés publiées au BODACC dans le Rhône, écarte les entrepreneurs individuels et les oppositions à la prospection, puis note le profil de chaque société sur 60 d'après sa fiche SIRENE. Les nouvelles entrent dans HubSpot en « Lead », les dix meilleures reçoivent une tâche d'appel. Le compte rendu de la semaine s'écrit dans Notion et le commercial reçoit l'essentiel sur Slack.\n\n**Mise en route** : relier la clé HubSpot (sociétés, tâches), Notion (base « veille BODACC ») et Slack, puis publier. Données BODACC et SIRENE sous Licence Ouverte, aucune personne physique enregistrée.\n\nUne question ? Je suis disponible sur [elie.koudujob.com](https://elie.koudujob.com) 😉",
+        "color": 2,
+        "width": 600,
+        "height": 386
+      }
+    },
+    {
+      "id": "2c295692-b468-4140-b5cf-4de02c25cba5",
+      "name": "Étape 1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -48,
+        160
+      ],
+      "parameters": {
+        "content": "### 1. Planifier\nChaque lundi à 8 h, heure de Paris.",
+        "color": 7,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "4dda26b5-0bb0-45b1-b0bd-f406263a6fa8",
+      "name": "Étape 2",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        176,
+        160
+      ],
+      "parameters": {
+        "content": "### 2. Semaine\nLes sept derniers jours.",
+        "color": 7,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "5f449aaa-abda-4e92-b37a-7653c708f08c",
+      "name": "Étape 3",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        400,
+        160
+      ],
+      "parameters": {
+        "content": "### 3. BODACC\nCréations du Rhône, open data de la DILA.",
+        "color": 5,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "7efe4ede-564c-4fa3-9eae-810b9a06ffba",
+      "name": "Étape 4",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        624,
+        160
+      ],
+      "parameters": {
+        "content": "### 4. Écarter\nEntrepreneurs individuels et doublons, avant tout appel.",
+        "color": 7,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "4e60bbed-0ca0-4929-b9ca-b14a1761daa6",
+      "name": "Étape 5",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        848,
+        160
+      ],
+      "parameters": {
+        "content": "### 5. Lire SIRENE\nUne fiche par société, au rythme permis par l'API.",
+        "color": 5,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "d8a3cac3-4c74-43d0-bf08-11bb213dd8dc",
+      "name": "Étape 6",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1072,
+        160
+      ],
+      "parameters": {
+        "content": "### 6. RGPD et profil\nSociété active et sans opposition, profil sur 60.",
+        "color": 5,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "6a9d90e9-0e10-448b-ba1f-f6e147f8b9cf",
+      "name": "Étape 7",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1296,
+        160
+      ],
+      "parameters": {
+        "content": "### 7. Doublons\nUn SIREN déjà au CRM n'est pas recréé.",
+        "color": 4,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "8553c377-93a3-4198-bade-344704b2a6b2",
+      "name": "Étape 8",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1520,
+        160
+      ],
+      "parameters": {
+        "content": "### 8. Préparer\nFiches en « Lead », source Veille BODACC.",
+        "color": 7,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "30e108c9-463c-4c56-9d5f-655c263d8caf",
+      "name": "Étape 9",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1744,
+        160
+      ],
+      "parameters": {
+        "content": "### 9. Du nouveau ?\nSinon, le résumé part quand même.",
+        "color": 7,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "790f605c-773f-43a7-84e2-6f7645b3195e",
+      "name": "Étape 10",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1968,
+        -48
+      ],
+      "parameters": {
+        "content": "### 10. Entreprises\nCréées en un seul lot.",
+        "color": 4,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "a8b66c28-6613-4a87-bf9e-947f081431f3",
+      "name": "Étape 11",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2192,
+        -48
+      ],
+      "parameters": {
+        "content": "### 11. Choisir\nLes dix meilleurs profils.",
+        "color": 7,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "2e5edde2-d2fb-495d-9390-023b1e734e09",
+      "name": "Étape 12",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2416,
+        -48
+      ],
+      "parameters": {
+        "content": "### 12. Tâches\nAppel le lendemain à 10 h.",
+        "color": 4,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "f1063fb5-547d-45ee-a982-f939df3a5612",
+      "name": "Étape 13",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2640,
+        160
+      ],
+      "parameters": {
+        "content": "### 13. Compte rendu\nPubliées, écartées et pourquoi, ajoutées.",
+        "color": 7,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "e72359a3-cb6a-49ca-8f1b-4e90f927225a",
+      "name": "Étape 14",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2864,
+        160
+      ],
+      "parameters": {
+        "content": "### 14. Notion\nUne page par semaine dans la base « veille BODACC ».",
+        "color": 6,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "f573846a-975a-4d21-a78c-fbf5e70007b3",
+      "name": "Écrire le compte rendu dans Notion",
+      "type": "n8n-nodes-base.notion",
+      "typeVersion": 3,
+      "position": [
+        2912,
+        304
+      ],
+      "parameters": {
+        "resource": "databasePage",
+        "operation": "create",
+        "dataSourceId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ID_BASE_VEILLE"
+        },
+        "title": "={{ $json.titre }}",
+        "propertiesUi": {
+          "propertyValues": [
+            {
+              "key": "Lundi|date",
+              "includeTime": false,
+              "date": "={{ $json.lundi }}"
+            },
+            {
+              "key": "Créations publiées|number",
+              "numberValue": "={{ $json.annonces }}"
+            },
+            {
+              "key": "Gardées|number",
+              "numberValue": "={{ $json.gardees }}"
+            },
+            {
+              "key": "Écartées|number",
+              "numberValue": "={{ $json.ecartees }}"
+            },
+            {
+              "key": "Déjà au CRM|number",
+              "numberValue": "={{ $json.deja }}"
+            },
+            {
+              "key": "Ajoutées au CRM|number",
+              "numberValue": "={{ $json.creees }}"
+            },
+            {
+              "key": "Tâches d'appel|number",
+              "numberValue": "={{ $json.taches }}"
+            }
+          ]
+        },
+        "contentType": "json",
+        "blocksJson": "={{ JSON.stringify($json.blocs) }}",
+        "options": {
+          "icon": "📰"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1500,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "27313e74-a585-4249-9064-30780870e0ed",
+      "name": "Envoyer le résumé sur Slack",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.4,
+      "position": [
+        3136,
+        304
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "post",
+        "authentication": "accessToken",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ID_CANAL_SLACK"
+        },
+        "messageType": "block",
+        "blocksUi": "={{ JSON.stringify({ blocks: $('Rédiger le résumé').first().json.slack_haut.concat($json.url ? [{ type: 'section', text: { type: 'mrkdwn', text: '<' + $json.url + '|Compte rendu complet dans Notion>' } }] : [], $('Rédiger le résumé').first().json.slack_bas) }) }}",
+        "text": "={{ $('Rédiger le résumé').first().json.slack_texte }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false,
+          "unfurl_links": false,
+          "unfurl_media": false
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "51e9ddd2-9bb4-4181-a2dc-aef9aa8460c9",
+      "name": "Étape 15",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        3088,
+        160
+      ],
+      "parameters": {
+        "content": "### 15. Slack\nL'essentiel au commercial, avec le lien vers Notion.",
+        "color": 6,
+        "width": 210,
+        "height": 130
+      }
+    }
+  ],
+  "connections": {
+    "Chaque lundi à 8 h": {
+      "main": [
+        [
+          {
+            "node": "Fixer la semaine",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fixer la semaine": {
+      "main": [
+        [
+          {
+            "node": "Lire les créations au BODACC",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire les créations au BODACC": {
+      "main": [
+        [
+          {
+            "node": "Écarter les entrepreneurs individuels",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Écarter les entrepreneurs individuels": {
+      "main": [
+        [
+          {
+            "node": "Lire la fiche SIRENE",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire la fiche SIRENE": {
+      "main": [
+        [
+          {
+            "node": "Appliquer les règles RGPD et noter le profil",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Appliquer les règles RGPD et noter le profil": {
+      "main": [
+        [
+          {
+            "node": "Chercher les SIREN déjà au CRM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chercher les SIREN déjà au CRM": {
+      "main": [
+        [
+          {
+            "node": "Préparer les nouvelles fiches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Préparer les nouvelles fiches": {
+      "main": [
+        [
+          {
+            "node": "De nouvelles sociétés ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "De nouvelles sociétés ?": {
+      "main": [
+        [
+          {
+            "node": "Créer les entreprises en Lead",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Rédiger le résumé",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Créer les entreprises en Lead": {
+      "main": [
+        [
+          {
+            "node": "Choisir les dix meilleurs profils",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Choisir les dix meilleurs profils": {
+      "main": [
+        [
+          {
+            "node": "Créer les tâches d'appel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Créer les tâches d'appel": {
+      "main": [
+        [
+          {
+            "node": "Rédiger le résumé",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rédiger le résumé": {
+      "main": [
+        [
+          {
+            "node": "Écrire le compte rendu dans Notion",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Écrire le compte rendu dans Notion": {
+      "main": [
+        [
+          {
+            "node": "Envoyer le résumé sur Slack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

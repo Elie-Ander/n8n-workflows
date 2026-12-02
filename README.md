@@ -1,6 +1,6 @@
 # Workflows n8n
 
-Je m'appelle Elie LISSODA et je construis des automatisations marketing, commerciales et internes avec n8n et l'IA. Voici vingt workflows que j'ai conçus pour de vrais besoins : être cité par les IA, suivre ses chiffres sans y passer la matinée, trouver et relancer des prospects, garder un CRM propre, piloter un recrutement, trier les demandes au Legal, lire des factures, surveiller ses automatisations.
+Je m'appelle Elie LISSODA et je construis des automatisations marketing, commerciales et internes avec n8n et l'IA. Voici vingt-cinq workflows que j'ai conçus pour de vrais besoins : être cité par les IA, suivre ses chiffres sans y passer la matinée, trouver et relancer des prospects, garder un CRM propre, faire tourner un vrai HubSpot de bout en bout, piloter un recrutement, trier les demandes au Legal, lire des factures, surveiller ses automatisations.
 
 Chacun est prêt à importer. Dans n8n, des notes de couleur expliquent chaque étape. Sur GitHub, le README du dossier dit ce qu'il fait, comment l'installer, et ce qui a été testé.
 
@@ -33,6 +33,18 @@ Chacun est prêt à importer. Dans n8n, des notes de couleur expliquent chaque �
 | [Qualité des données CRM](qualite-donnees-crm/) | Remet en forme e-mails et téléphones, regroupe les doublons, note la base sur 100 et corrige HubSpot par lots | HubSpot, Gmail |
 | [Migration de contacts](migration-contacts/) | Déplace des contacts d'un outil à l'autre : champs mis en correspondance, données nettoyées, consentements relus, test à blanc et rapport d'écarts | Tables n8n |
 | [Agent WhatsApp : conversations et alertes](agent-whatsapp/) | Reçoit les échanges d'un agent WhatsApp, range chacun dans une table et vous alerte sur Telegram quand l'agent passe la main à une personne | Tables n8n, Telegram |
+
+### HubSpot en conditions réelles : le cabinet Comptoral
+
+Comptoral est un cabinet d'expertise comptable fictif à Lyon, mais son HubSpot est bien réel. Ces cinq workflows le font tourner, et vous pouvez le tester en direct sur [elie.koudujob.com](https://elie.koudujob.com/a/crm-hubspot.html).
+
+| Workflow | Ce qu'il fait | Outils |
+|---|---|---|
+| [Lead entrant dans HubSpot](hubspot-lead-entrant/) | Lit la fiche SIRENE d'une société, écarte ce que le RGPD interdit, note le lead sur 100, le range dans HubSpot sans doublon et, dès 70 points, crée l'affaire, la tâche de rappel, la fiche d'appel et l'alerte au commercial | HubSpot, SIRENE, Notion, Slack |
+| [Veille BODACC du lundi](hubspot-veille-bodacc/) | Lit chaque lundi les créations de sociétés du Rhône, garde celles qui valent un appel, les fait entrer dans HubSpot et prépare les dix appels de la semaine | BODACC, SIRENE, HubSpot, Notion, Slack |
+| [Le pipeline qui vit tout seul](hubspot-pipeline-vivant/) | Fait avancer, gagner ou perdre les affaires d'un CRM de démonstration chaque jour ouvré, avec des taux écrits et de vraies sociétés | HubSpot, SIRENE |
+| [Chiffres du pipeline en direct](hubspot-chiffres-pipeline/) | Sert à une page web le pipeline pondéré, le taux de gain, les sources et une carte des sociétés sans aucun nom, gardés cinq minutes | HubSpot |
+| [Purge nocturne des fiches de test](hubspot-purge-tests/) | Archive chaque nuit les fiches nées des tests de la démo, dans HubSpot comme dans Notion, sans jamais toucher celles du cabinet | HubSpot, Notion, Tables n8n |
 
 ### People et Legal
 

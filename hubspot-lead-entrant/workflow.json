@@ -1,0 +1,1252 @@
+{
+  "name": "Comptoral : lead entrant testé depuis le portfolio",
+  "nodes": [
+    {
+      "id": "7297cfcd-1f1b-4652-a882-a1e7ad2f9501",
+      "name": "Recevoir le test du portfolio",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        304
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "comptoral-lead",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "https://elie.koudujob.com",
+          "ignoreBots": true
+        }
+      }
+    },
+    {
+      "id": "6d3b8def-d3ae-4047-976f-117c9a29907c",
+      "name": "Contrôler la demande",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        304
+      ],
+      "parameters": {
+        "jsCode": "// Aucun texte libre : un SIREN choisi dans l'annuaire, un besoin et une échéance pris dans des listes. Le champ piège doit rester vide.\nconst b = $input.first().json.body || {};\nconst BESOINS = ['Tenue comptable', 'Création de société', 'Paie', 'Conseil'];\nconst ECHEANCES = ['Ce mois-ci', 'Ce trimestre', 'Je me renseigne'];\nconst siren = String(b.siren || '').split(' ').join('');\nconst visiteur = String(b.visiteur || '').toLowerCase();\nfunction luhn(s) {\n  let t = 0;\n  for (let i = 0; i < s.length; i++) {\n    let n = Number(s[s.length - 1 - i]);\n    if (i % 2 === 1) { n = n * 2; if (n > 9) n = n - 9; }\n    t = t + n;\n  }\n  return t % 10 === 0;\n}\nlet erreur = '';\nif (String(b.site_web || '').trim()) erreur = \"Envoi automatique écarté.\";\nelse if (!/^[0-9]{9}$/.test(siren) || !luhn(siren)) erreur = \"Choisissez une société dans la liste.\";\nelse if (!BESOINS.includes(b.besoin)) erreur = \"Choisissez un besoin dans la liste.\";\nelse if (!ECHEANCES.includes(b.echeance)) erreur = \"Choisissez une échéance dans la liste.\";\nelse if (!/^[a-f0-9]{16,64}$/.test(visiteur)) erreur = \"Le test n'a pas pu être identifié. Rechargez la page.\";\nreturn [{ json: { erreur, siren, besoin: b.besoin || '', echeance: b.echeance || '', visiteur, t0: Date.now(), jour: DateTime.now().setZone('Europe/Paris').toISODate() } }];"
+      }
+    },
+    {
+      "id": "1a95fb02-91a8-4d63-9d40-bc1de31d93e5",
+      "name": "Lire les essais du jour",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        448,
+        304
+      ],
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "",
+          "cachedResultName": "Comptoral : essais du portfolio"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "jour",
+              "keyValue": "={{ $json.jour }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "4cdaa226-cf09-4b59-bd0c-6157b6aa1354",
+      "name": "Appliquer la limite d'essais",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        304
+      ],
+      "parameters": {
+        "jsCode": "// Trois essais par visiteur et par heure, quarante par jour pour toute la démo : HubSpot reste propre.\nconst d = $('Contrôler la demande').first().json;\nconst lignes = $input.all().map((i) => i.json).filter((l) => l && l.jour === d.jour);\nconst dansLHeure = lignes.filter((l) => l.visiteur === d.visiteur && d.t0 - Number(l.moment) < 3600000).length;\nlet erreur = d.erreur;\nif (!erreur && dansLHeure >= 3) erreur = \"Trois essais par heure : revenez un peu plus tard.\";\nif (!erreur && lignes.length >= 40) erreur = \"La démo a atteint sa limite du jour. Revenez demain.\";\nreturn [{ json: Object.assign({}, d, { erreur, essais_heure: dansLHeure, essais_jour: lignes.length, t1: Date.now() }) }];"
+      }
+    },
+    {
+      "id": "d043b380-bf6d-4daa-bf2c-17df527c0a9e",
+      "name": "Essai accepté ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        896,
+        304
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.erreur }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "empty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "6330f824-fcb3-4e34-8ef2-221577d58f38",
+      "name": "Compter l'essai",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1120,
+        304
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "",
+          "cachedResultName": "Comptoral : essais du portfolio"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "visiteur": "={{ $json.visiteur }}",
+            "jour": "={{ $json.jour }}",
+            "moment": "={{ $json.t0 }}",
+            "siren": "={{ $json.siren }}",
+            "resultat": "reçu"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "visiteur",
+              "displayName": "visiteur",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "jour",
+              "displayName": "jour",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "moment",
+              "displayName": "moment",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "siren",
+              "displayName": "siren",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "resultat",
+              "displayName": "resultat",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "id": "e76c822a-c7ad-4cde-a1cc-e8ad3c9928bc",
+      "name": "Lire la fiche SIRENE",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1344,
+        304
+      ],
+      "parameters": {
+        "url": "={{ 'https://recherche-entreprises.api.gouv.fr/search?per_page=1&q=' + $(\"Appliquer la limite d'essais\").first().json.siren }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "8f9553a6-8f98-49f8-9bda-8bbbdc7a878a",
+      "name": "Appliquer les règles RGPD et calculer le score",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1568,
+        304
+      ],
+      "parameters": {
+        "jsCode": "// Règles écrites, aucune IA : le RGPD d'abord, puis le score sur 100 (profil sur 60, intention sur 40).\nconst d = $(\"Appliquer la limite d'essais\").first().json;\nconst r = $input.first().json;\nconst debut = Date.now();\nconst fiche = Array.isArray(r.results) ? r.results.find((x) => x.siren === d.siren) : null;\nconst nomBrut = fiche ? String(fiche.nom_raison_sociale || fiche.nom_complet || '') : '';\nconst nature = fiche ? String(fiche.nature_juridique || '') : '';\nconst personne = !!fiche && (nature.startsWith('1') || fiche.statut_diffusion !== 'O');\nlet refus = '';\nif (!Array.isArray(r.results)) refus = \"L'annuaire officiel des entreprises ne répond pas. Réessayez dans un instant.\";\nelse if (!fiche) refus = \"Société introuvable dans le répertoire SIRENE.\";\nelse if (fiche.etat_administratif !== 'A') refus = \"Société fermée au répertoire SIRENE : le cabinet ne la démarche pas.\";\nelse if (nature.startsWith('1')) refus = \"Entreprise individuelle : ses données sont celles d'une personne, la démo ne les enregistre pas.\";\nelse if (!nature.startsWith('5')) refus = \"Association ou organisme public : hors de la cible du cabinet, rien n'est enregistré.\";\nelse if (fiche.opposition_diffusion_commerciale || fiche.statut_diffusion !== 'O') refus = \"Cette société limite la diffusion de ses données ou refuse la prospection : rien n'est enregistré.\";\n\n// Noms SIRENE en capitales remis en casse lisible : « Rue du Dauphiné », pas « RUE DU DAUPHINE ».\nconst PETITS = ['de', 'du', 'des', 'la', 'le', 'les', 'et', 'en', 'au', 'aux', 'sur', 'sous', 'à'];\nconst maj = (m) => m.replace(/(^|[(-])([a-zà-ÿ])/g, (x, a, b) => a + b.toUpperCase());\nconst titre = (t) => (t !== t.toUpperCase() ? t : t.toLowerCase().split(' ').map((m, i) => {\n  if (i > 0 && PETITS.includes(m)) return m;\n  if (i > 0 && (m.startsWith(\"d'\") || m.startsWith(\"l'\"))) return m.slice(0, 2) + maj(m.slice(2));\n  return maj(m);\n}).join(' '));\nconst s = fiche ? fiche.siege || {} : {};\nconst cp = String(s.code_postal || '');\nconst eff = fiche ? String(fiche.tranche_effectif_salarie || '') : '';\nconst creation = fiche ? String(fiche.date_creation || '') : '';\nconst naf = fiche ? String(fiche.activite_principale || '') : '';\nconst div = parseInt(naf.slice(0, 2), 10) || 0;\nconst secteur = div >= 41 && div <= 43 ? 'Bâtiment' : div >= 45 && div <= 47 ? 'Commerce' : div >= 49 && div <= 53 ? 'Transport'\n  : div >= 55 && div <= 56 ? 'Restauration' : div >= 58 && div <= 82 ? 'Services aux entreprises' : div >= 86 && div <= 88 ? 'Santé'\n  : div >= 90 && div <= 96 ? 'Services aux particuliers' : 'Autre';\nconst auj = DateTime.now().setZone('Europe/Paris');\nconst p = {\n  societe: 15,\n  taille: { '01': 15, '02': 15, '03': 15, '11': 12, '12': 8 }[eff] || 6,\n  age: creation >= auj.minus({ years: 3 }).toISODate() ? 10 : creation >= auj.minus({ years: 10 }).toISODate() ? 5 : 0,\n  secteur: ['Bâtiment', 'Restauration', 'Commerce', 'Services aux entreprises'].includes(secteur) ? 10 : 4,\n  zone: cp.startsWith('6900') || cp === '69100' ? 10 : cp.startsWith('69') ? 7 : ['01', '38', '42', '71'].includes(cp.slice(0, 2)) ? 5 : 3\n};\nconst PTS_BESOIN = { 'Tenue comptable': 15, 'Création de société': 15, 'Paie': 10, 'Conseil': 6 };\nconst PTS_ECH = { 'Ce mois-ci': 25, 'Ce trimestre': 12, 'Je me renseigne': 0 };\nconst profil = p.societe + p.taille + p.age + p.secteur + p.zone;\nconst intention = PTS_BESOIN[d.besoin] + PTS_ECH[d.echeance];\nconst score = profil + intention;\nconst segment = score >= 70 ? 'chaud' : score >= 40 ? 'tiède' : 'froid';\nconst detail = \"Profil \" + profil + \"/60 (société \" + p.societe + \", taille \" + p.taille + \", âge \" + p.age + \", secteur \" + p.secteur + \", zone \" + p.zone\n  + \") · Intention \" + intention + \"/40 (\" + d.besoin + \" \" + PTS_BESOIN[d.besoin] + \", \" + d.echeance.toLowerCase() + \" \" + PTS_ECH[d.echeance] + \")\";\n\nconst EFF_LIB = { '00': '0 salarié', '01': '1 à 2 salariés', '02': '3 à 5 salariés', '03': '6 à 9 salariés', '11': '10 à 19 salariés', '12': '20 à 49 salariés' };\nconst EFF_NB = { '00': 0, '01': 2, '02': 4, '03': 8, '11': 15, '12': 30, '21': 75, '22': 150, '31': 225, '32': 375 };\nconst HONO = { '00': 1800, '01': 2400, '02': 3000, '03': 4200, '11': 6000, '12': 8400 };\nconst COEF = { 'Tenue comptable': 1, 'Création de société': 0.8, 'Paie': 0.5, 'Conseil': 0.4 };\nconst hono = HONO[eff] || (Number(eff) >= 21 ? 8400 : 2400);\nconst montant = Math.round((hono * COEF[d.besoin]) / 100) * 100;\n// Une personne (entrepreneur individuel, diffusion partielle) n'est jamais nommée dans la réponse.\nconst masque = !!refus && personne;\nconst societe = {\n  nom: masque ? '' : titre(nomBrut), ville: titre(String(s.libelle_commune || '')), cp, adresse: masque ? '' : titre(String(s.adresse || '').split(' ' + cp)[0]),\n  naf, secteur, tranche: EFF_LIB[eff] || '', salaries: EFF_NB[eff] === undefined ? null : EFF_NB[eff], creation\n};\n\n// Contact fictif : prénom et nom tirés de listes, adresse en @example.com, jamais une vraie personne.\nconst F = ['Sarah', 'Léa', 'Manon', 'Chloé', 'Inès', 'Emma', 'Clara', 'Anaïs', 'Pauline', 'Sophie', 'Laura', 'Marion', 'Nadia', 'Justine', 'Hélène', 'Margaux'];\nconst H = ['Julien', 'Thomas', 'Nicolas', 'Antoine', 'Maxime', 'Hugo', 'Lucas', 'Romain', 'Mehdi', 'Karim', 'Alexandre', 'Yanis', 'Bastien', 'Florian', 'Quentin', 'Olivier'];\nconst NOMS = ['Martin', 'Bernard', 'Moreau', 'Laurent', 'Girard', 'Roux', 'Fournier', 'Morel', 'Mercier', 'Blanc', 'Garnier', 'Chevalier', 'Faure', 'Rousseau', 'Lambert', 'Bonnet', 'Fontaine', 'Perrin'];\nconst g = d.t0;\nconst femme = g % 2 === 0;\nconst prenom = (femme ? F : H)[Math.floor(g / 2) % 16];\nconst nom = NOMS[Math.floor(g / 7) % NOMS.length];\nconst poste = (femme ? ['Gérante', 'Présidente', 'Directrice administrative et financière', 'Co-fondatrice'] : ['Gérant', 'Président', 'Directeur administratif et financier', 'Co-fondateur'])[Math.floor(g / 3) % 4];\nconst plat = (t) => t.toLowerCase().normalize('NFD').replace(/[^a-z]/g, '');\nconst contact = { prenom, nom, poste, email: plat(prenom) + '.' + plat(nom) + '.' + String(g).slice(-5) + '@example.com' };\n\nconst fin = Date.now();\nconst etapes = [\n  { etape: \"Contrôle anti-abus\", detail: \"Choix fermés, champ piège vide, essai \" + (d.essais_heure + 1) + \" sur 3 dans l'heure\", ms: d.t1 - d.t0 },\n  { etape: \"Fiche SIRENE lue\", detail: !fiche ? \"Aucune fiche\" : masque ? \"Fiche trouvée : données d'une personne, non affichées\" : societe.nom + \", NAF \" + naf + \", \" + societe.ville, ms: debut - d.t1 },\n  { etape: \"Règles RGPD et score\", detail: refus || \"Société active, personne morale, sans opposition. Score \" + score + \"/100 (\" + segment + \")\", ms: fin - debut }\n];\nreturn [{ json: Object.assign({}, d, { refus, societe, points: p, profil, intention, score, segment, detail, montant, contact, etapes, t2: fin }) }];"
+      }
+    },
+    {
+      "id": "84f7360d-f843-4d72-a8d8-7a3099278844",
+      "name": "Société acceptée ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1792,
+        304
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.refus }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "empty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "715aa415-7292-4b20-9696-7d1e0595348c",
+      "name": "Chercher la société dans HubSpot",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2016,
+        304
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.hubapi.com/crm/v3/objects/companies/search",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "hubspotAppToken",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ filterGroups: [{ filters: [{ propertyName: \"siren\", operator: \"EQ\", value: $json.siren }] }], properties: [\"name\", \"source_lead\"], limit: 1 }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1500
+    },
+    {
+      "id": "34c97eb5-82d9-4b16-bd4c-a675cc98a454",
+      "name": "Préparer les fiches HubSpot",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2240,
+        304
+      ],
+      "parameters": {
+        "jsCode": "// Une société déjà suivie par le cabinet n'est jamais réécrite : seules les fiches nées d'un test sont créées ou mises à jour.\nconst d = $('Appliquer les règles RGPD et calculer le score').first().json;\nconst trouve = ($input.first().json.results || [])[0] || null;\nconst fichePortfolio = !trouve || (trouve.properties || {}).source_lead === 'test_du_portfolio';\nconst PROPRIO = 'ID_PROPRIETAIRE_HUBSPOT';\nconst VAL = {\n  'Bâtiment': 'batiment', 'Restauration': 'restauration', 'Commerce': 'commerce', 'Services aux entreprises': 'services_aux_entreprises',\n  'Services aux particuliers': 'services_aux_particuliers', 'Transport': 'transport', 'Santé': 'sante', 'Autre': 'autre',\n  '0 salarié': '0_salarie', '1 à 2 salariés': '1_a_2_salaries', '3 à 5 salariés': '3_a_5_salaries', '6 à 9 salariés': '6_a_9_salaries',\n  '10 à 19 salariés': '10_a_19_salaries', '20 à 49 salariés': '20_a_49_salaries',\n  'Tenue comptable': 'tenue_comptable', 'Création de société': 'creation_de_societe', 'Paie': 'paie', 'Conseil': 'conseil',\n  'Ce mois-ci': 'ce_mois_ci', 'Ce trimestre': 'ce_trimestre', 'Je me renseigne': 'je_me_renseigne'\n};\nconst propre = (o) => Object.fromEntries(Object.entries(o).filter((e) => e[1] !== '' && e[1] !== null && e[1] !== undefined));\nconst maintenant = new Date().toISOString();\n// Le mail promet un appel demain matin : le rappel tombe le prochain jour ouvré à 9 h 30.\nlet rappel = DateTime.now().setZone('Europe/Paris').plus({ days: 1 }).set({ hour: 9, minute: 30, second: 0, millisecond: 0 });\nwhile (rappel.weekday > 5) rappel = rappel.plus({ days: 1 });\nconst cycle = d.score >= 70 ? 'opportunity' : d.score >= 40 ? 'marketingqualifiedlead' : 'lead';\nconst s = d.societe;\nconst entreprise = !fichePortfolio ? { siren: d.siren } : propre({\n  name: s.nom, city: s.ville, zip: s.cp, address: s.adresse, country: 'France', numberofemployees: s.salaries, siren: d.siren, code_naf: s.naf,\n  secteur_activite: VAL[s.secteur], tranche_effectif: VAL[s.tranche], date_creation_societe: s.creation, source_lead: 'test_du_portfolio',\n  score_lead: d.score, detail_score: d.detail, lifecyclestage: trouve ? '' : cycle, date_entree_lead: maintenant, hubspot_owner_id: PROPRIO\n});\nconst contact = propre({\n  firstname: d.contact.prenom, lastname: d.contact.nom, email: d.contact.email, jobtitle: d.contact.poste, source_lead: 'test_du_portfolio',\n  besoin_comptable: VAL[d.besoin], echeance_projet: VAL[d.echeance], score_lead: d.score, lifecyclestage: cycle, hs_lead_status: 'NEW',\n  date_entree_lead: maintenant, hubspot_owner_id: PROPRIO\n});\nconst affaire = {\n  dealname: s.nom + ' · ' + d.besoin, amount: d.montant, pipeline: 'default', dealstage: 'appointmentscheduled',\n  closedate: DateTime.now().plus({ days: 30 }).toUTC().toISO(), mission_comptable: VAL[d.besoin], source_lead: 'test_du_portfolio',\n  date_entree_lead: maintenant, hubspot_owner_id: PROPRIO\n};\nconst tache = {\n  hs_timestamp: rappel.toUTC().toISO(),\n  hs_task_subject: 'Rappeler ' + d.contact.prenom + ' ' + d.contact.nom + ' (' + s.nom + '), lead ' + d.score + '/100',\n  hs_task_body: 'Lead arrivé par le test du portfolio. ' + d.detail + '. Besoin : ' + d.besoin.toLowerCase() + ', ' + d.echeance.toLowerCase() + '.',\n  hs_task_status: 'NOT_STARTED', hs_task_priority: 'HIGH', hs_task_type: 'CALL', hubspot_owner_id: PROPRIO\n};\nreturn [{ json: {\n  siren: d.siren, score: d.score,\n  corps_entreprise: { inputs: [{ idProperty: 'siren', id: d.siren, properties: entreprise }] },\n  contact, affaire, tache, fiche_du_cabinet: !fichePortfolio, entreprise_existante: !!trouve, t3: Date.now()\n} }];"
+      }
+    },
+    {
+      "id": "613304ff-8f5e-4bbb-a42d-0938b7e0a106",
+      "name": "Créer ou mettre à jour l'entreprise",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2464,
+        304
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.hubapi.com/crm/v3/objects/companies/batch/upsert",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "hubspotAppToken",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.corps_entreprise) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1500
+    },
+    {
+      "id": "2d6ec708-c5b2-42d4-81ee-eb1db7a8207a",
+      "name": "Créer le contact fictif",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2688,
+        304
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.hubapi.com/crm/v3/objects/contacts",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "hubspotAppToken",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ properties: $(\"Préparer les fiches HubSpot\").first().json.contact, associations: [{ to: { id: $json.results[0].id }, types: [{ associationCategory: \"HUBSPOT_DEFINED\", associationTypeId: 1 }] }] }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1500
+    },
+    {
+      "id": "5c31f977-9f27-4b8d-a6a3-1d907f843cbc",
+      "name": "Lead chaud (70 et plus) ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2912,
+        304
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $(\"Préparer les fiches HubSpot\").first().json.score }}",
+              "rightValue": 70,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a29cc4cb-7dcb-455f-93f4-b37b9b015e55",
+      "name": "Créer l'affaire qualifiée",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3136,
+        96
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.hubapi.com/crm/v3/objects/deals",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "hubspotAppToken",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ properties: $(\"Préparer les fiches HubSpot\").first().json.affaire, associations: [{ to: { id: $(\"Créer ou mettre à jour l'entreprise\").first().json.results[0].id }, types: [{ associationCategory: \"HUBSPOT_DEFINED\", associationTypeId: 5 }] }, { to: { id: $(\"Créer le contact fictif\").first().json.id }, types: [{ associationCategory: \"HUBSPOT_DEFINED\", associationTypeId: 3 }] }] }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1500
+    },
+    {
+      "id": "bb9c66c4-a9c1-4758-b9ff-bdad8b761bb1",
+      "name": "Créer la tâche de rappel",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3360,
+        96
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.hubapi.com/crm/v3/objects/tasks",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "hubspotAppToken",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ properties: $(\"Préparer les fiches HubSpot\").first().json.tache, associations: [{ to: { id: $(\"Créer le contact fictif\").first().json.id }, types: [{ associationCategory: \"HUBSPOT_DEFINED\", associationTypeId: 204 }] }, { to: { id: $(\"Créer ou mettre à jour l'entreprise\").first().json.results[0].id }, types: [{ associationCategory: \"HUBSPOT_DEFINED\", associationTypeId: 192 }] }, { to: { id: $json.id }, types: [{ associationCategory: \"HUBSPOT_DEFINED\", associationTypeId: 216 }] }] }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1500
+    },
+    {
+      "id": "1e12b2e9-3a52-4a92-a4f2-edac42d59147",
+      "name": "Assembler le compte rendu",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4032,
+        304
+      ],
+      "parameters": {
+        "jsCode": "// Ce que la page affiche : chaque étape et sa durée, le score détaillé et l'aperçu du mail au lead (jamais envoyé). Puis le message Slack du commercial.\nconst d = $('Appliquer les règles RGPD et calculer le score').first().json;\nconst f = $('Préparer les fiches HubSpot').first().json;\nconst chaud = $('Créer la tâche de rappel').isExecuted;\nconst t4 = Date.now();\nconst NL = String.fromCharCode(10);\nconst s = d.societe;\nconst euros = d.montant.toLocaleString('fr-FR').replace(/\\s/g, ' ') + ' €';\nconst fiches = f.fiche_du_cabinet ? \"Société déjà suivie par le cabinet : fiche gardée telle quelle, contact ajouté\"\n  : (f.entreprise_existante ? \"Entreprise mise à jour, contact créé\" : \"Entreprise et contact créés\");\n// La fiche d'appel Notion n'existe que pour un lead chaud ; si Notion ne répond pas, le lead reste dans HubSpot.\nconst prep = chaud ? $(\"Préparer la fiche d'appel\").first().json : null;\nconst n = chaud ? $(\"Créer la fiche d'appel dans Notion\").first().json : null;\nconst notion = chaud ? { ok: !!(n && n.id && !n.error), ms: t4 - prep.t5 } : null;\nconst r = DateTime.fromISO(f.tache.hs_timestamp).setZone('Europe/Paris').setLocale('fr');\nconst demain = r.toISODate() === DateTime.now().setZone('Europe/Paris').plus({ days: 1 }).toISODate();\nconst quand = (demain ? 'demain' : r.toFormat('cccc')) + ' à ' + r.toFormat(\"H 'h' mm\").replace(' h 00', ' h');\nconst etapes = d.etapes.concat([\n  { etape: \"Doublon cherché par SIREN\", detail: f.entreprise_existante ? \"Déjà dans le CRM\" : \"Absente du CRM\", ms: f.t3 - d.t2 },\n  { etape: \"Fiches HubSpot\", detail: fiches + (chaud ? \", affaire « Lead qualifié » de \" + euros + \" et rappel \" + quand : \". Sous 70 points : pas d'affaire\"), ms: (chaud ? prep.t5 : t4) - f.t3 }\n]);\n\nconst OBJET = { 'Tenue comptable': 'la tenue de votre comptabilité', 'Création de société': 'votre projet de création de société', 'Paie': 'la gestion de vos paies', 'Conseil': 'votre besoin de conseil' };\nlet suite;\nif (d.echeance === 'Je me renseigne') suite = \"Vous vous renseignez encore, et c'est bien normal : je vous laisse le temps d'y réfléchir et je reviens vers vous dans un mois. Si une question se présente d'ici là, répondez simplement à ce message.\";\nelse if (d.score >= 70) suite = \"Vous souhaitez avancer \" + (d.echeance === 'Ce mois-ci' ? \"dès ce mois-ci\" : \"dans le trimestre\") + \" : je vous propose un premier appel de vingt minutes demain matin. Donnez-moi en réponse le numéro et l'heure qui vous conviennent.\" + NL + NL + \"Nous ferons le point sur vos volumes, vos outils et votre calendrier, puis je vous enverrai une proposition d'honoraires claire, sans engagement.\";\nelse suite = \"Je vous envoie d'ici deux jours une proposition adaptée à une société de votre taille, avec nos honoraires détaillés. Si vous préférez en parler de vive voix, répondez à ce message avec vos disponibilités.\";\nconst mail = {\n  de: 'Camille DUPONT, Comptoral',\n  a: d.contact.email,\n  objet: 'Votre demande pour ' + s.nom,\n  corps: 'Bonjour ' + d.contact.prenom + ',' + NL + NL + 'Merci pour votre message au sujet de ' + OBJET[d.besoin] + ' chez ' + s.nom + '. ' + suite + NL + NL + 'Bien cordialement,' + NL + 'Camille DUPONT' + NL + 'Comptoral, expertise comptable à Lyon'\n};\n\n// Message Slack : l'essentiel en deux lignes, puis les liens vers HubSpot et la fiche d'appel.\nconst esc = (x) => String(x).split('&').join('&amp;').split('<').join('&lt;').split('>').join('&gt;');\nconst lien = (u, x) => '<' + u + '|' + x + '>';\nconst hubspot = 'https://app-eu1.hubspot.com/contacts/ID_PORTAIL_HUBSPOT/record/0-2/' + $(\"Créer ou mettre à jour l'entreprise\").first().json.results[0].id;\nconst champs = [\n  { type: 'mrkdwn', text: '*Score*' + NL + d.score + '/100, ' + d.segment },\n  { type: 'mrkdwn', text: chaud ? '*Affaire*' + NL + euros + ' HT par an' : '*Suite*' + NL + \"Pas d'affaire sous 70 points\" }\n];\nif (chaud) {\n  champs.push({ type: 'mrkdwn', text: '*Rappel*' + NL + r.toFormat('cccc d LLLL') + ' à ' + r.toFormat(\"H 'h' mm\").replace(' h 00', ' h') });\n  champs.push({ type: 'mrkdwn', text: '*Contact fictif*' + NL + esc(d.contact.prenom + ' ' + d.contact.nom + ', ' + d.contact.poste) });\n}\nconst liens = [lien(hubspot, 'Entreprise dans HubSpot')];\nif (notion && notion.ok && n.url) liens.push(lien(n.url, \"Fiche d'appel dans Notion\"));\nconst slack = JSON.stringify({ blocks: [\n  { type: 'section', text: { type: 'mrkdwn', text: '*Nouveau lead : ' + esc(s.nom) + '*' + NL + esc(d.besoin + ', ' + d.echeance.toLowerCase() + ' · ' + s.secteur + ' à ' + s.ville) } },\n  { type: 'section', fields: champs },\n  { type: 'section', text: { type: 'mrkdwn', text: liens.join('   ·   ') } },\n  { type: 'context', elements: [{ type: 'mrkdwn', text: 'Test du portfolio, traité en ' + ((t4 - d.t0) / 1000).toFixed(1).replace('.', ',') + ' s. Contact fictif, fiches effacées sous 24 h.' }] }\n] });\nconst slack_texte = 'Nouveau lead : ' + s.nom + ', score ' + d.score + '/100';\n\nconst reponse = {\n  ok: true, societe: s, besoin: d.besoin, echeance: d.echeance, score: d.score, segment: d.segment, profil: d.profil, intention: d.intention,\n  points: d.points, detail: d.detail, contact: d.contact, affaire: chaud, montant: chaud ? d.montant : null, fiche_du_cabinet: f.fiche_du_cabinet, rappel: chaud ? quand : null, etapes, notion, mail\n};\nreturn [{ json: { reponse, slack, slack_texte, t4 } }];\n"
+      }
+    },
+    {
+      "id": "3ba69352-37e7-4411-b712-e6fdf09cef14",
+      "name": "Répondre à la page",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        4480,
+        304
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify(Object.assign({}, $(\"Assembler le compte rendu\").first().json.reponse, { alerte: { ok: !$json.error, ms: $now.toMillis() - $(\"Assembler le compte rendu\").first().json.t4 } })) }}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    },
+    {
+      "id": "f6ca1979-e6fb-4f79-8581-611106720107",
+      "name": "Expliquer le refus",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2016,
+        624
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: false, refus: $json.refus, societe: $json.societe.nom, etapes: $json.etapes }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    },
+    {
+      "id": "4fa60b4d-1767-49cd-8354-bf192b720aa1",
+      "name": "Refuser l'essai",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1120,
+        624
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: false, erreur: $json.erreur }) }}",
+        "options": {
+          "responseCode": 400
+        }
+      }
+    },
+    {
+      "id": "2a9fd697-a4de-43c5-b96c-6d5a863fe976",
+      "name": "Présentation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -64,
+        -288
+      ],
+      "parameters": {
+        "content": "## Comptoral : un lead entrant testé depuis le portfolio\nPar **Elie LISSODA**, automatisation marketing · [elie.koudujob.com](https://elie.koudujob.com)\n\nLe visiteur choisit une vraie société dans l'annuaire officiel, un besoin et une échéance : n8n contrôle l'envoi, lit la fiche SIRENE, écarte ce que le RGPD interdit et calcule un score sur 100. L'entreprise et un contact fictif arrivent dans le vrai HubSpot du cabinet fictif Comptoral. Dès 70 points : affaire, tâche de rappel et fiche d'appel dans Notion. Le commercial est prévenu sur Slack.\n\n**Mise en route** : relier la clé HubSpot (sociétés, contacts, affaires, tâches), Notion (base « fiches d'appel ») et Slack, puis publier. La page passe par un relais côté serveur ; les fiches de test sont effacées sous 24 h.\n\nUne question ? Je suis disponible sur [elie.koudujob.com](https://elie.koudujob.com) 😉",
+        "color": 2,
+        "width": 600,
+        "height": 386
+      }
+    },
+    {
+      "id": "63660c9e-2ad1-4ae8-b6b4-9680f42e172c",
+      "name": "Étape 1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -48,
+        160
+      ],
+      "parameters": {
+        "content": "### 1. Recevoir\nTrois choix fermés et une empreinte anonyme du visiteur.",
+        "color": 7,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "4281d194-79b4-47a8-aaa1-1f2002f4f75f",
+      "name": "Étape 2",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        176,
+        160
+      ],
+      "parameters": {
+        "content": "### 2. Contrôler\nSIREN valide, choix dans les listes, champ piège vide.",
+        "color": 7,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "3fbaa197-ad19-47ae-9216-0b67cfe6d7a1",
+      "name": "Étape 3",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        400,
+        160
+      ],
+      "parameters": {
+        "content": "### 3. Lire les essais\nCeux du jour, dans une table n8n.",
+        "color": 7,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "a510e728-ca51-4d47-975c-38e40052476e",
+      "name": "Étape 4",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        624,
+        160
+      ],
+      "parameters": {
+        "content": "### 4. Limiter\n3 essais par visiteur et par heure, 40 par jour.",
+        "color": 7,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "42042626-5981-4435-b19f-21c50d6634b0",
+      "name": "Étape 5",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        848,
+        160
+      ],
+      "parameters": {
+        "content": "### 5. Essai accepté ?\nSinon, la page reçoit la raison.",
+        "color": 7,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "baf1d0a0-28d4-4afe-834b-c83d51ec442b",
+      "name": "Étape 5 bis",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1072,
+        480
+      ],
+      "parameters": {
+        "content": "### 5 bis. Refuser\nRéponse claire, rien n'est écrit.",
+        "color": 3,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "b730fd5d-1167-478c-a343-17c5ffb07a0e",
+      "name": "Étape 6",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1072,
+        160
+      ],
+      "parameters": {
+        "content": "### 6. Compter\nL'essai est noté avant tout appel.",
+        "color": 7,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "79541c15-ec40-4c31-83c7-ec874b65c009",
+      "name": "Étape 7",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1296,
+        160
+      ],
+      "parameters": {
+        "content": "### 7. Lire SIRENE\nNom, NAF, effectif, création et siège officiels.",
+        "color": 5,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "67968076-a5de-4939-9761-621276a22ef7",
+      "name": "Étape 8",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1520,
+        160
+      ],
+      "parameters": {
+        "content": "### 8. RGPD et score\nSociété active et sans opposition, puis score sur 100.",
+        "color": 5,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "d4960257-ad7f-4613-b90d-c677ba2f1b23",
+      "name": "Étape 9",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1744,
+        160
+      ],
+      "parameters": {
+        "content": "### 9. Société acceptée ?\nSinon, la page explique la règle.",
+        "color": 7,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "b15edc8d-c9c6-46c9-a866-1a32a66a04e0",
+      "name": "Étape 9 bis",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1968,
+        480
+      ],
+      "parameters": {
+        "content": "### 9 bis. Expliquer\nLa règle RGPD appliquée, rien n'est écrit.",
+        "color": 3,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "a29457e7-01b6-4282-854d-ac4f346d82c3",
+      "name": "Étape 10",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1968,
+        160
+      ],
+      "parameters": {
+        "content": "### 10. Doublon\nRecherche par SIREN avant toute écriture.",
+        "color": 4,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "510c8002-f3ed-4238-b2c4-3a19ca6532d7",
+      "name": "Étape 11",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2192,
+        160
+      ],
+      "parameters": {
+        "content": "### 11. Préparer\nFiche du cabinet jamais réécrite, contact en @example.com.",
+        "color": 4,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "09e21d9b-6054-4fb3-8596-33bc474e6769",
+      "name": "Étape 12",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2416,
+        160
+      ],
+      "parameters": {
+        "content": "### 12. Entreprise\nCréée ou mise à jour, le SIREN sert de clé.",
+        "color": 4,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "162638e2-4676-4332-9e27-01b708f9a972",
+      "name": "Étape 13",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2640,
+        160
+      ],
+      "parameters": {
+        "content": "### 13. Contact\nAssocié à son entreprise.",
+        "color": 4,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "2fc4a0ad-1bc2-4e93-8984-64d38c546ae3",
+      "name": "Étape 14",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2864,
+        160
+      ],
+      "parameters": {
+        "content": "### 14. Lead chaud ?\n70 points et plus : affaire et tâche.",
+        "color": 7,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "e1441dc8-a66c-4d84-9e3d-bc1a5a6c50fa",
+      "name": "Étape 15",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        3088,
+        -48
+      ],
+      "parameters": {
+        "content": "### 15. Affaire\nÉtape « Lead qualifié », montant selon taille et mission.",
+        "color": 4,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "1fa8a07e-6d7a-4972-86ba-ce43182c7967",
+      "name": "Étape 16",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        3312,
+        -48
+      ],
+      "parameters": {
+        "content": "### 16. Tâche\nRappel le lendemain ouvré à 9 h 30, priorité haute.",
+        "color": 4,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "1f6a233b-2de1-459a-8742-ed1dff79d67e",
+      "name": "Étape 19",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        3984,
+        160
+      ],
+      "parameters": {
+        "content": "### 19. Compte rendu\nÉtapes, durées, score et aperçu du mail, jamais envoyé.",
+        "color": 7,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "78dbe9ff-8a72-4ffd-a0a8-17b44fb31668",
+      "name": "Étape 20",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        4208,
+        160
+      ],
+      "parameters": {
+        "content": "### 20. Slack\nLe lead résumé au commercial, liens HubSpot et Notion.",
+        "color": 6,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "71f59ce9-3f08-479e-b886-92ebf486adee",
+      "name": "Étape 21",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        4432,
+        160
+      ],
+      "parameters": {
+        "content": "### 21. Répondre\nTout revient à la page du portfolio.",
+        "color": 7,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "eb45fc82-d93d-4b6e-adda-42c6b2995064",
+      "name": "Préparer la fiche d'appel",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3584,
+        96
+      ],
+      "parameters": {
+        "jsCode": "// Une fiche de préparation d'appel pour chaque lead chaud : ce qu'on sait, pourquoi il est chaud, quoi demander, quoi obtenir.\n// Règles écrites, aucune IA : les questions dépendent du besoin, l'objectif de l'échéance.\nconst d = $('Appliquer les règles RGPD et calculer le score').first().json;\nconst f = $('Préparer les fiches HubSpot').first().json;\nconst idEntreprise = $(\"Créer ou mettre à jour l'entreprise\").first().json.results[0].id;\nconst t5 = Date.now();\nconst s = d.societe;\nconst rappel = DateTime.fromISO(f.tache.hs_timestamp).setZone('Europe/Paris').setLocale('fr');\nconst quand = rappel.toFormat('cccc d LLLL') + ' à ' + rappel.toFormat(\"H 'h' mm\").replace(' h 00', ' h');\nconst euros = d.montant.toLocaleString('fr-FR').replace(/\\s/g, ' ') + ' €';\nconst t = (texte, gras) => ({ type: 'text', text: { content: String(texte) }, annotations: { bold: !!gras } });\nconst bloc = (type, riche, plus) => ({ object: 'block', type, [type]: Object.assign({ rich_text: riche }, plus || {}) });\nconst titre2 = (x) => bloc('heading_2', [t(x)]);\nconst puce = (...r) => bloc('bulleted_list_item', r);\nconst QUESTIONS = {\n  'Tenue comptable': [\n    \"Qui tient votre comptabilité aujourd'hui, et qu'est-ce qui vous pousse à changer ?\",\n    \"Combien de factures d'achat et de vente passez-vous par mois, à peu près ?\",\n    'Avec quels outils travaillez-vous : facturation, caisse, banque ?',\n    'À quelle date se clôt votre exercice ?'\n  ],\n  'Création de société': [\n    'Où en est la société : statuts, compte bancaire, premiers clients ?',\n    'Quel statut avez-vous choisi pour le dirigeant, et pourquoi ?',\n    \"Avez-vous besoin d'un prévisionnel pour la banque ?\",\n    'Comment allez-vous facturer vos clients ?'\n  ],\n  'Paie': [\n    \"Combien de salariés, et combien d'arrivées ou de départs par an ?\",\n    'Quelle convention collective appliquez-vous ?',\n    \"Qui prépare les bulletins aujourd'hui, et avec quel logiciel ?\",\n    'Comment remontent les variables du mois : absences, primes, heures supplémentaires ?'\n  ],\n  'Conseil': [\n    'Sur quel sujet voulez-vous un avis : fiscalité, rémunération, investissement ?',\n    \"Qu'est-ce qui rend la question urgente maintenant ?\",\n    'Qui prend la décision, et pour quand ?',\n    'Quels chiffres pouvez-vous partager avant le rendez-vous ?'\n  ]\n};\nconst OBJECTIF = {\n  'Ce mois-ci': 'Fixer un rendez-vous de 30 minutes cette semaine, puis envoyer la proposition d’honoraires sous 48 h.',\n  'Ce trimestre': 'Fixer un rendez-vous dans les quinze jours et caler la date de démarrage de la mission.',\n  'Je me renseigne': 'Comprendre le besoin, donner un ordre d’idée des honoraires et convenir d’une relance dans un mois.'\n};\nconst [profil, intention] = d.detail.split(' · ');\nconst creee = s.creation ? 'Créée le ' + DateTime.fromISO(s.creation).setLocale('fr').toFormat('d LLLL yyyy') : 'Date de création non publiée';\nconst blocs = [\n  bloc('callout', [t('À rappeler le ' + quand, true), t(' · score ' + d.score + '/100 · honoraires estimés ' + euros + ' HT par an')], { icon: { type: 'emoji', emoji: '📞' }, color: 'orange_background' }),\n  titre2(\"Ce qu'on sait\"),\n  puce(t(s.nom, true), t(', ' + s.secteur.toLowerCase() + ' à ' + s.ville + ' (' + s.cp + ')')),\n  puce(t(creee + ', ' + (s.tranche || 'effectif non publié') + ', code NAF ' + s.naf)),\n  puce(t('Contact : ' + d.contact.prenom + ' ' + d.contact.nom + ', ' + d.contact.poste + ' (contact fictif de la démo)')),\n  puce(t('Demande : ' + d.besoin.toLowerCase() + ', ' + d.echeance.toLowerCase())),\n  titre2('Pourquoi ce lead est chaud'),\n  puce(t(profil)),\n  puce(t(intention)),\n  titre2('Questions à poser'),\n  ...QUESTIONS[d.besoin].map((q) => bloc('numbered_list_item', [t(q)])),\n  titre2(\"Objectif de l'appel\"),\n  bloc('paragraph', [t(OBJECTIF[d.echeance])]),\n  titre2(\"Après l'appel\"),\n  bloc('to_do', [t('Passer l’affaire à « Rendez-vous fixé » dans HubSpot')], { checked: false }),\n  bloc('to_do', [t('Mettre à jour le statut de cette fiche')], { checked: false }),\n  bloc('to_do', [t('Envoyer la proposition d’honoraires')], { checked: false })\n];\nreturn [{ json: {\n  titre: s.nom, score: d.score, rappel: rappel.toISO(), besoin: d.besoin, echeance: d.echeance, montant: d.montant,\n  contact: d.contact.prenom + ' ' + d.contact.nom + ', ' + d.contact.poste, ville: s.ville, secteur: s.secteur, siren: d.siren,\n  hubspot: 'https://app-eu1.hubspot.com/contacts/ID_PORTAIL_HUBSPOT/record/0-2/' + idEntreprise,\n  blocs, t5\n} }];\n"
+      }
+    },
+    {
+      "id": "317be039-0a6c-47e8-97ca-e146cb49e837",
+      "name": "Créer la fiche d'appel dans Notion",
+      "type": "n8n-nodes-base.notion",
+      "typeVersion": 3,
+      "position": [
+        3808,
+        96
+      ],
+      "parameters": {
+        "resource": "databasePage",
+        "operation": "create",
+        "dataSourceId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ID_BASE_FICHES_APPEL"
+        },
+        "title": "={{ $json.titre }}",
+        "propertiesUi": {
+          "propertyValues": [
+            {
+              "key": "Statut|select",
+              "selectValue": "À appeler"
+            },
+            {
+              "key": "Score|number",
+              "numberValue": "={{ $json.score }}"
+            },
+            {
+              "key": "Rappel|date",
+              "includeTime": true,
+              "date": "={{ $json.rappel }}"
+            },
+            {
+              "key": "Besoin|select",
+              "selectValue": "={{ $json.besoin }}"
+            },
+            {
+              "key": "Échéance|select",
+              "selectValue": "={{ $json.echeance }}"
+            },
+            {
+              "key": "Honoraires estimés|number",
+              "numberValue": "={{ $json.montant }}"
+            },
+            {
+              "key": "Contact|rich_text",
+              "textContent": "={{ $json.contact }}"
+            },
+            {
+              "key": "Ville|rich_text",
+              "textContent": "={{ $json.ville }}"
+            },
+            {
+              "key": "Secteur|select",
+              "selectValue": "={{ $json.secteur }}"
+            },
+            {
+              "key": "SIREN|rich_text",
+              "textContent": "={{ $json.siren }}"
+            },
+            {
+              "key": "Fiche HubSpot|url",
+              "urlValue": "={{ $json.hubspot }}"
+            },
+            {
+              "key": "Source|select",
+              "selectValue": "Test du portfolio"
+            }
+          ]
+        },
+        "contentType": "json",
+        "blocksJson": "={{ JSON.stringify($json.blocs) }}",
+        "options": {
+          "icon": "📞"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1500,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "485a45b7-902c-4be8-80e3-cbc07305fdae",
+      "name": "Alerter le commercial sur Slack",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.4,
+      "position": [
+        4256,
+        304
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "post",
+        "authentication": "accessToken",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ID_CANAL_SLACK"
+        },
+        "messageType": "block",
+        "blocksUi": "={{ $json.slack }}",
+        "text": "={{ $json.slack_texte }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false,
+          "unfurl_links": false,
+          "unfurl_media": false
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "5c058b01-f2c1-4bd6-b8a1-05f4643064d6",
+      "name": "Étape 17",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        3536,
+        -48
+      ],
+      "parameters": {
+        "content": "### 17. Fiche d'appel\nCe qu'on sait, pourquoi il est chaud, quoi demander.",
+        "color": 7,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "a6fecd95-44a4-4c6c-8c97-ccab5bd04b3b",
+      "name": "Étape 18",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        3760,
+        -48
+      ],
+      "parameters": {
+        "content": "### 18. Notion\nLa fiche arrive dans la base « fiches d'appel ».",
+        "color": 6,
+        "width": 210,
+        "height": 130
+      }
+    }
+  ],
+  "connections": {
+    "Recevoir le test du portfolio": {
+      "main": [
+        [
+          {
+            "node": "Contrôler la demande",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Contrôler la demande": {
+      "main": [
+        [
+          {
+            "node": "Lire les essais du jour",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire les essais du jour": {
+      "main": [
+        [
+          {
+            "node": "Appliquer la limite d'essais",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Appliquer la limite d'essais": {
+      "main": [
+        [
+          {
+            "node": "Essai accepté ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Essai accepté ?": {
+      "main": [
+        [
+          {
+            "node": "Compter l'essai",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Refuser l'essai",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compter l'essai": {
+      "main": [
+        [
+          {
+            "node": "Lire la fiche SIRENE",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire la fiche SIRENE": {
+      "main": [
+        [
+          {
+            "node": "Appliquer les règles RGPD et calculer le score",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Appliquer les règles RGPD et calculer le score": {
+      "main": [
+        [
+          {
+            "node": "Société acceptée ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Société acceptée ?": {
+      "main": [
+        [
+          {
+            "node": "Chercher la société dans HubSpot",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Expliquer le refus",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chercher la société dans HubSpot": {
+      "main": [
+        [
+          {
+            "node": "Préparer les fiches HubSpot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Préparer les fiches HubSpot": {
+      "main": [
+        [
+          {
+            "node": "Créer ou mettre à jour l'entreprise",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Créer ou mettre à jour l'entreprise": {
+      "main": [
+        [
+          {
+            "node": "Créer le contact fictif",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Créer le contact fictif": {
+      "main": [
+        [
+          {
+            "node": "Lead chaud (70 et plus) ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lead chaud (70 et plus) ?": {
+      "main": [
+        [
+          {
+            "node": "Créer l'affaire qualifiée",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Assembler le compte rendu",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Créer l'affaire qualifiée": {
+      "main": [
+        [
+          {
+            "node": "Créer la tâche de rappel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Créer la tâche de rappel": {
+      "main": [
+        [
+          {
+            "node": "Préparer la fiche d'appel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Préparer la fiche d'appel": {
+      "main": [
+        [
+          {
+            "node": "Créer la fiche d'appel dans Notion",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Créer la fiche d'appel dans Notion": {
+      "main": [
+        [
+          {
+            "node": "Assembler le compte rendu",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Assembler le compte rendu": {
+      "main": [
+        [
+          {
+            "node": "Alerter le commercial sur Slack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alerter le commercial sur Slack": {
+      "main": [
+        [
+          {
+            "node": "Répondre à la page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

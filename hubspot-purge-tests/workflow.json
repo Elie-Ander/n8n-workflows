@@ -1,0 +1,663 @@
+{
+  "name": "Comptoral : purge nocturne des fiches de test",
+  "nodes": [
+    {
+      "id": "2efd20b9-67dc-4b8f-b6d4-f7c067e11790",
+      "name": "Chaque nuit à 3 h",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        304
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 3,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "15546293-0800-43b7-bd9e-02819a6df964",
+      "name": "Fixer la limite de 24 h",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        304
+      ],
+      "parameters": {
+        "jsCode": "// La purge vise ce qui a plus de 24 h : un test du jour reste visible jusqu'au lendemain.\nreturn [{ json: { limite: Date.now() - 24 * 3600 * 1000, quand: DateTime.now().setZone('Europe/Paris').toISO() } }];"
+      }
+    },
+    {
+      "id": "75150ef0-d9ee-48ad-81f1-eefeefd4f61d",
+      "name": "Vider les essais de plus de 24 h",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        448,
+        688
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "deleteRows",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "",
+          "cachedResultName": "Comptoral : essais du portfolio"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "moment",
+              "condition": "lt",
+              "keyValue": "={{ $json.limite }}"
+            }
+          ]
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "id": "284ba7ae-b20e-4182-a2ec-e179c437e52a",
+      "name": "Chercher les affaires de test",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        448,
+        304
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.hubapi.com/crm/v3/objects/deals/search",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "hubspotAppToken",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ filterGroups: [{ filters: [{ propertyName: \"source_lead\", operator: \"EQ\", value: \"test_du_portfolio\" }, { propertyName: \"createdate\", operator: \"LT\", value: String($(\"Fixer la limite de 24 h\").first().json.limite) }] }], properties: [\"dealname\"], limit: 100 }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1500
+    },
+    {
+      "id": "313fcc79-1013-470a-a1c5-6d8be7f51dc5",
+      "name": "Chercher les contacts de test",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        672,
+        304
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.hubapi.com/crm/v3/objects/contacts/search",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "hubspotAppToken",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ filterGroups: [{ filters: [{ propertyName: \"source_lead\", operator: \"EQ\", value: \"test_du_portfolio\" }, { propertyName: \"createdate\", operator: \"LT\", value: String($(\"Fixer la limite de 24 h\").first().json.limite) }] }], properties: [\"email\"], limit: 100 }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1500
+    },
+    {
+      "id": "747298e9-6588-4cc8-9052-eaeb1eebf54d",
+      "name": "Chercher les entreprises de test",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        896,
+        304
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.hubapi.com/crm/v3/objects/companies/search",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "hubspotAppToken",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ filterGroups: [{ filters: [{ propertyName: \"source_lead\", operator: \"EQ\", value: \"test_du_portfolio\" }, { propertyName: \"createdate\", operator: \"LT\", value: String($(\"Fixer la limite de 24 h\").first().json.limite) }] }], properties: [\"name\"], limit: 100 }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1500
+    },
+    {
+      "id": "cc369d5d-81e3-4581-aba9-2e74627570a5",
+      "name": "Lister les fiches à effacer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        304
+      ],
+      "parameters": {
+        "jsCode": "// Les identifiants de chaque type de fiche, et les noms pour relire la purge dans l'historique.\nconst lire = (n) => ($(n).first().json.results || []);\nconst affaires = lire('Chercher les affaires de test');\nconst contacts = lire('Chercher les contacts de test');\nconst entreprises = lire('Chercher les entreprises de test');\nreturn [{ json: {\n  affaires: affaires.map((r) => r.id),\n  contacts: contacts.map((r) => r.id),\n  entreprises: entreprises.map((r) => r.id),\n  noms: entreprises.map((r) => (r.properties || {}).name).concat(affaires.map((r) => (r.properties || {}).dealname))\n} }];"
+      }
+    },
+    {
+      "id": "87092c20-3b16-4443-b975-ad46d04ae8ef",
+      "name": "Des contacts de test ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1344,
+        304
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.contacts.length }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "585093eb-c1b4-4a29-adc8-6ac2759d959c",
+      "name": "Lire les tâches des contacts",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1568,
+        96
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.hubapi.com/crm/v4/associations/contacts/tasks/batch/read",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "hubspotAppToken",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ inputs: $json.contacts.map(id => ({ id: String(id) })) }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1500
+    },
+    {
+      "id": "48677149-4136-4c09-89e6-08656e898b47",
+      "name": "Préparer les lots à archiver",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1792,
+        304
+      ],
+      "parameters": {
+        "jsCode": "// Un lot par type d'objet ; les tâches partent avec leurs contacts, un lot vide n'est pas envoyé.\nconst l = $('Lister les fiches à effacer').first().json;\nconst lien = $('Lire les tâches des contacts').isExecuted ? ($('Lire les tâches des contacts').first().json.results || []) : [];\nconst taches = [...new Set(lien.flatMap((r) => (r.to || []).map((t) => String(t.toObjectId))))];\nconst lots = [\n  { objet: 'tasks', libelle: 'tâches', ids: taches },\n  { objet: 'deals', libelle: 'affaires', ids: l.affaires },\n  { objet: 'contacts', libelle: 'contacts', ids: l.contacts },\n  { objet: 'companies', libelle: 'entreprises', ids: l.entreprises }\n];\nreturn lots.filter((x) => x.ids.length).map((x) => ({ json: {\n  objet: x.objet, libelle: x.libelle, nombre: x.ids.length, inputs: x.ids.map((id) => ({ id: String(id) })), noms: l.noms\n} }));"
+      }
+    },
+    {
+      "id": "5693dfba-4bcb-4364-865b-48b6112d074e",
+      "name": "Archiver dans HubSpot",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2016,
+        304
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ \"https://api.hubapi.com/crm/v3/objects/\" + $json.objet + \"/batch/archive\" }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "hubspotAppToken",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ inputs: $json.inputs }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1500
+    },
+    {
+      "id": "77f827cd-3965-4f91-8899-5c262c5ea070",
+      "name": "Présentation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -64,
+        -288
+      ],
+      "parameters": {
+        "content": "## Comptoral : purge nocturne des fiches de test\nPar **Elie LISSODA**, automatisation marketing · [elie.koudujob.com](https://elie.koudujob.com)\n\nChaque nuit à 3 h, n8n retrouve dans HubSpot les entreprises, contacts et affaires nés du test du portfolio depuis plus de 24 h, avec leurs tâches de rappel, et les archive. Il archive aussi leurs fiches d'appel dans Notion. Les fiches du cabinet ne sont jamais touchées : seule la source « Test du portfolio » est visée.\n\n**Mise en route** : relier la clé HubSpot (sociétés, contacts, affaires, tâches) et Notion (base des fiches d'appel), puis publier. Les fiches archivées restent récupérables 90 jours dans HubSpot, 30 jours dans Notion.\n\nUne question ? Je suis disponible sur [elie.koudujob.com](https://elie.koudujob.com) 😉",
+        "color": 2,
+        "width": 600,
+        "height": 386
+      }
+    },
+    {
+      "id": "97d0ccb8-3b33-43f0-ac96-0f6d9b38ec74",
+      "name": "Étape 1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -48,
+        160
+      ],
+      "parameters": {
+        "content": "### 1. Planifier\nChaque nuit à 3 h, heure de Paris.",
+        "color": 7,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "443e86f8-f5f5-4c37-a06a-46f4b7f1f19b",
+      "name": "Étape 2",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        176,
+        160
+      ],
+      "parameters": {
+        "content": "### 2. Limite\nTout ce qui a plus de 24 h.",
+        "color": 7,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "c9b34520-9b8f-4879-a6b1-68f0897733d5",
+      "name": "Étape 3",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        400,
+        528
+      ],
+      "parameters": {
+        "content": "### 3. Vider le compteur\nLes essais anciens quittent la table n8n.",
+        "color": 7,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "816aad70-0fd3-40b4-8101-b039e379dc66",
+      "name": "Étape 4",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        400,
+        160
+      ],
+      "parameters": {
+        "content": "### 4. Affaires\nSource « Test du portfolio », créées avant la limite.",
+        "color": 4,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "84936f42-1fda-4f40-91c9-cbd51f9e38a4",
+      "name": "Étape 5",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        624,
+        160
+      ],
+      "parameters": {
+        "content": "### 5. Contacts\nMêmes critères, adresses en @example.com.",
+        "color": 4,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "6f69db9d-12c7-4d41-be7c-f19fb2237f6b",
+      "name": "Étape 6",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        848,
+        160
+      ],
+      "parameters": {
+        "content": "### 6. Entreprises\nJamais une fiche du cabinet.",
+        "color": 4,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "e22f72f3-850b-497e-a987-80a2f91b0590",
+      "name": "Étape 7",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1072,
+        160
+      ],
+      "parameters": {
+        "content": "### 7. Lister\nIdentifiants et noms, pour relire la purge.",
+        "color": 7,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "0455da76-d7f8-4117-ad81-feebbe71c4b1",
+      "name": "Étape 8",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1296,
+        160
+      ],
+      "parameters": {
+        "content": "### 8. Des contacts ?\nSinon, aucune tâche à chercher.",
+        "color": 7,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "15e16b7b-7acf-4b59-add0-3f56bce4592a",
+      "name": "Étape 9",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1520,
+        -48
+      ],
+      "parameters": {
+        "content": "### 9. Tâches\nLes rappels liés aux contacts de test.",
+        "color": 4,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "1b055bd3-118a-428a-96ba-3235ab35c076",
+      "name": "Étape 10",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1744,
+        160
+      ],
+      "parameters": {
+        "content": "### 10. Préparer\nUn lot par type de fiche, lot vide écarté.",
+        "color": 7,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "1feac8ee-8f21-4724-a61e-13bc28804188",
+      "name": "Étape 11",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1968,
+        160
+      ],
+      "parameters": {
+        "content": "### 11. Archiver\nCorbeille HubSpot, récupérable 90 jours.",
+        "color": 3,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "9559f9b3-6810-469a-826b-4379a057a71d",
+      "name": "Chercher les fiches d'appel de test",
+      "type": "n8n-nodes-base.notion",
+      "typeVersion": 3,
+      "position": [
+        448,
+        1040
+      ],
+      "parameters": {
+        "resource": "databasePage",
+        "operation": "getAll",
+        "dataSourceId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ID_BASE_FICHES_APPEL",
+          "cachedResultName": "Comptoral : fiches d'appel"
+        },
+        "returnAll": true,
+        "filterType": "json",
+        "filterJson": "={{ JSON.stringify({ and: [ { property: 'Source', select: { equals: 'Test du portfolio' } }, { timestamp: 'created_time', created_time: { before: new Date($('Fixer la limite de 24 h').first().json.limite).toISOString() } } ] }) }}",
+        "simple": true,
+        "options": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1500,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "6cb4b3ea-e585-4351-9116-87b41488b473",
+      "name": "Archiver les fiches d'appel",
+      "type": "n8n-nodes-base.notion",
+      "typeVersion": 3,
+      "position": [
+        672,
+        1040
+      ],
+      "parameters": {
+        "resource": "page",
+        "operation": "archive",
+        "pageId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.id }}"
+        },
+        "simple": true
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1500,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "829a5d3c-3e1a-4269-87bb-bdc63601ed45",
+      "name": "Étape 12",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        400,
+        880
+      ],
+      "parameters": {
+        "content": "### 12. Fiches d'appel\nSource « Test du portfolio », créées avant la limite.",
+        "color": 6,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "dd1ba80c-040a-4184-9e9e-fe3f0c26c05c",
+      "name": "Étape 13",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        624,
+        880
+      ],
+      "parameters": {
+        "content": "### 13. Archiver dans Notion\nCorbeille Notion, récupérable 30 jours.",
+        "color": 6,
+        "width": 210,
+        "height": 130
+      }
+    }
+  ],
+  "connections": {
+    "Chaque nuit à 3 h": {
+      "main": [
+        [
+          {
+            "node": "Fixer la limite de 24 h",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fixer la limite de 24 h": {
+      "main": [
+        [
+          {
+            "node": "Vider les essais de plus de 24 h",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Chercher les affaires de test",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Chercher les fiches d'appel de test",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chercher les affaires de test": {
+      "main": [
+        [
+          {
+            "node": "Chercher les contacts de test",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chercher les contacts de test": {
+      "main": [
+        [
+          {
+            "node": "Chercher les entreprises de test",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chercher les entreprises de test": {
+      "main": [
+        [
+          {
+            "node": "Lister les fiches à effacer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lister les fiches à effacer": {
+      "main": [
+        [
+          {
+            "node": "Des contacts de test ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Des contacts de test ?": {
+      "main": [
+        [
+          {
+            "node": "Lire les tâches des contacts",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Préparer les lots à archiver",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire les tâches des contacts": {
+      "main": [
+        [
+          {
+            "node": "Préparer les lots à archiver",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Préparer les lots à archiver": {
+      "main": [
+        [
+          {
+            "node": "Archiver dans HubSpot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chercher les fiches d'appel de test": {
+      "main": [
+        [
+          {
+            "node": "Archiver les fiches d'appel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

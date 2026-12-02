@@ -1,0 +1,475 @@
+{
+  "name": "Comptoral : chiffres du pipeline pour la page",
+  "nodes": [
+    {
+      "id": "9b2244c1-0711-414c-a407-526df193242e",
+      "name": "Recevoir la demande de la page",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        304
+      ],
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "comptoral-chiffres",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "https://elie.koudujob.com",
+          "ignoreBots": true
+        }
+      }
+    },
+    {
+      "id": "b86d91f2-8e8c-46b7-82ec-c20669fb6580",
+      "name": "Lire le cache de 5 min",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        304
+      ],
+      "parameters": {
+        "jsCode": "// Les chiffres sont gardés cinq minutes : une page très visitée n'interroge HubSpot qu'une fois toutes les cinq minutes.\nconst c = $getWorkflowStaticData('global');\nconst frais = !!c.chiffres && Date.now() - (c.a || 0) < 300000;\nreturn [{ json: { frais, chiffres: frais ? c.chiffres : null } }];"
+      }
+    },
+    {
+      "id": "8667367e-2cd0-49e6-a831-9e966804ac63",
+      "name": "Cache encore frais ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        448,
+        304
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.frais }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "44b915cc-2744-42f5-89b2-b8803ae30c2e",
+      "name": "Répondre à la page",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1792,
+        304
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify(Object.assign({}, $json.chiffres, { cache: $json.frais })) }}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    },
+    {
+      "id": "2d3e0d74-5474-4b0c-9744-7ac65aee1c65",
+      "name": "Lire les étapes du pipeline",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        672,
+        560
+      ],
+      "parameters": {
+        "url": "https://api.hubapi.com/crm/v3/pipelines/deals/default",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "hubspotAppToken",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "id": "8ced834d-56bb-41a3-8cc6-4a115ca76c3f",
+      "name": "Lire les affaires",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        896,
+        560
+      ],
+      "parameters": {
+        "url": "https://api.hubapi.com/crm/v3/objects/deals?limit=100&properties=dealstage,amount,pipeline,source_lead,hs_is_closed_won,hs_is_closed,hs_v2_date_entered_current_stage,createdate&associations=companies",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "hubspotAppToken",
+        "options": {
+          "timeout": 15000,
+          "pagination": {
+            "pagination": {
+              "paginationMode": "responseContainsNextURL",
+              "nextURL": "={{ $response.body.paging.next.link }}",
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ !($response.body.paging && $response.body.paging.next) }}",
+              "limitPagesFetched": true,
+              "maxRequests": 10
+            }
+          }
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000,
+      "executeOnce": true
+    },
+    {
+      "id": "30314367-08a5-43e8-b9c5-bfd615260ae7",
+      "name": "Lire les leads",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1120,
+        560
+      ],
+      "parameters": {
+        "url": "https://api.hubapi.com/crm/v3/objects/contacts?limit=100&properties=source_lead,score_lead,hs_lead_status,date_entree_lead",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "hubspotAppToken",
+        "options": {
+          "timeout": 15000,
+          "pagination": {
+            "pagination": {
+              "paginationMode": "responseContainsNextURL",
+              "nextURL": "={{ $response.body.paging.next.link }}",
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ !($response.body.paging && $response.body.paging.next) }}",
+              "limitPagesFetched": true,
+              "maxRequests": 10
+            }
+          }
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000,
+      "executeOnce": true
+    },
+    {
+      "id": "e5a2776b-350f-418d-9f51-58e2f37ffa4e",
+      "name": "Calculer les chiffres",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1568,
+        560
+      ],
+      "parameters": {
+        "jsCode": "// Les chiffres de la page, calculés sur les vraies fiches HubSpot : affaires et montants par étape, pipeline pondéré, taux de gain, part de chaque source.\n// Et la carte : chaque société du cabinet, sans son nom, avec son statut et ce que le workflow « le pipeline vit tout seul » vient de lui faire.\n// Un lead chaud se compte comme dans la vue HubSpot « Leads chauds à rappeler » : score de 70 ou plus, pas encore traité.\nconst etapes = ($('Lire les étapes du pipeline').first().json.stages || []).slice().sort((a, b) => a.displayOrder - b.displayOrder);\nconst brutes = $('Lire les affaires').all().flatMap((i) => i.json.results || []).filter((r) => (r.properties || {}).pipeline === 'default');\nconst affaires = brutes.map((r) => r.properties || {});\nconst leads = $('Lire les leads').all().flatMap((i) => i.json.results || []).map((r) => r.properties || {});\nconst SOURCES = { formulaire_du_site: 'Formulaire du site', import_sirene: 'Import SIRENE', veille_bodacc: 'Veille BODACC', recommandation: 'Recommandation', salon_et_evenement: 'Salon et événement', test_du_portfolio: 'Test du portfolio' };\nconst A_RAPPELER = ['NEW', 'ATTEMPTED_TO_CONTACT', 'CONNECTED'];\nconst somme = (l) => l.reduce((t, p) => t + (Number(p.amount) || 0), 0);\n\nconst parEtape = etapes.map((e) => {\n  const l = affaires.filter((p) => p.dealstage === e.id);\n  const m = e.metadata || {};\n  return { etape: e.label, ouverte: m.isClosed !== 'true', probabilite: Number(m.probability || 0), nombre: l.length, montant: somme(l) };\n});\nconst ouvertes = parEtape.filter((e) => e.ouverte);\nconst gagnees = affaires.filter((p) => p.hs_is_closed_won === 'true');\nconst fermees = affaires.filter((p) => p.hs_is_closed === 'true');\nconst compte = {};\nleads.forEach((p) => { const s = p.source_lead || 'non_renseignee'; compte[s] = (compte[s] || 0) + 1; });\nconst sources = Object.entries(compte).sort((a, b) => b[1] - a[1])\n  .map((e) => ({ source: SOURCES[e[0]] || 'Non renseignée', nombre: e[1], part: Math.round((e[1] * 1000) / Math.max(leads.length, 1)) / 10 }));\n\n// La carte. Une société du cabinet a un SIREN et un code postal du Rhône ; les fiches du test de la page n'y figurent pas.\n// Rien ne permet de la nommer : secteur, commune, code postal, score, statut.\nconst SECTEURS = { batiment: 'Bâtiment', restauration: 'Restauration', commerce: 'Commerce', services_aux_entreprises: 'Services aux entreprises', services_aux_particuliers: 'Services aux particuliers', transport: 'Transport', sante: 'Santé', autre: 'Autre' };\nconst MOUVEMENT = { appointmentscheduled: 'nouveau', qualifiedtobuy: 'rdv', presentationscheduled: 'proposition', decisionmakerboughtin: 'negociation', contractsent: 'lettre', closedwon: 'signe', closedlost: 'perdu' };\nconst POIDS = { signe: 7, lettre: 6, negociation: 5, proposition: 4, rdv: 3, nouveau: 2, perdu: 1 };\n// Les dates d'avant la mise en route du workflow viennent de l'import : elles ne comptent pas comme un passage.\nconst IMPORT = Date.parse('2026-12-02T18:30:00Z');\nconst quand = (v) => { if (!v) return 0; const n = /^\\d+$/.test(String(v)) ? Number(v) : Date.parse(v); return isNaN(n) ? 0 : n; };\nconst test = (p) => p.source_lead === 'test_du_portfolio';\nconst societes = $input.all().flatMap((i) => i.json.results || [])\n  .filter((r) => { const p = r.properties || {}; return p.siren && /^69\\d{3}$/.test(p.zip || '') && !test(p); });\nconst liees = (r) => [...new Set((((r.associations || {}).companies || {}).results || []).map((x) => String(x.id)))];\nconst parSociete = {};\nconst evenements = [];\nfor (const r of brutes) {\n  const p = r.properties || {};\n  if (test(p)) continue;\n  const ids = liees(r);\n  ids.forEach((id) => (parSociete[id] = parSociete[id] || []).push(p));\n  const t = quand(p.hs_v2_date_entered_current_stage) || quand(p.createdate);\n  if (t >= IMPORT && MOUVEMENT[p.dealstage]) evenements.push({ t, m: MOUVEMENT[p.dealstage], ids, affaire: true });\n}\nfor (const r of societes) {\n  const t = quand((r.properties || {}).date_entree_lead);\n  if (t >= IMPORT) evenements.push({ t, m: 'nouveau', ids: [String(r.id)], affaire: false });\n}\n// Le dernier passage : le mouvement le plus récent, et tout ce qui s'est fait dans les 45 minutes qui précèdent.\nconst passage = evenements.reduce((x, e) => Math.max(x, e.t), 0);\nconst recents = passage ? evenements.filter((e) => e.t >= passage - 45 * 60000) : [];\nconst parId = {};\nrecents.forEach((e) => e.ids.forEach((id) => { if (!parId[id] || POIDS[e.m] > POIDS[parId[id]]) parId[id] = e.m; }));\nconst ceMatin = { signe: 0, lettre: 0, negociation: 0, proposition: 0, rdv: 0, nouveau: 0, perdu: 0 };\n// L'affaire ouverte avec un nouveau lead chaud ne compte pas deux fois : le nouveau lead se compte sur la société.\nrecents.forEach((e) => { if (!(e.affaire && e.m === 'nouveau')) ceMatin[e.m] += 1; });\nconst statut = (l) => l.some((p) => p.hs_is_closed_won === 'true') ? 'client' : l.some((p) => p.hs_is_closed !== 'true') ? 'affaire' : 'lead';\nconst carte = {\n  passage: passage ? new Date(passage).toISOString() : null,\n  ce_matin: ceMatin,\n  societes: societes.map((r) => {\n    const p = r.properties || {}, id = String(r.id);\n    const s = { statut: statut(parSociete[id] || []), secteur: SECTEURS[p.secteur_activite] || 'Autre', ville: String(p.city || '').trim(), cp: p.zip };\n    if (p.score_lead !== null && p.score_lead !== undefined && p.score_lead !== '') s.score = Number(p.score_lead);\n    if (parId[id]) s.ce_matin = parId[id];\n    return s;\n  })\n};\n\nconst chiffres = {\n  maj: new Date().toISOString(),\n  leads: leads.length,\n  leads_chauds: leads.filter((p) => Number(p.score_lead) >= 70 && A_RAPPELER.includes(p.hs_lead_status)).length,\n  affaires_ouvertes: ouvertes.reduce((t, e) => t + e.nombre, 0),\n  montant_ouvert: ouvertes.reduce((t, e) => t + e.montant, 0),\n  pondere: Math.round(ouvertes.reduce((t, e) => t + e.montant * e.probabilite, 0)),\n  signe: somme(gagnees),\n  taux_gain: fermees.length ? Math.round((gagnees.length * 1000) / fermees.length) / 10 : null,\n  etapes: parEtape.map((e) => ({ etape: e.etape, ouverte: e.ouverte, nombre: e.nombre, montant: e.montant })),\n  sources,\n  carte\n};\nconst c = $getWorkflowStaticData('global');\nc.chiffres = chiffres;\nc.a = Date.now();\nreturn [{ json: { frais: false, chiffres } }];\n"
+      }
+    },
+    {
+      "id": "7e0d8f14-e597-4a52-a6e0-9c567edf3da2",
+      "name": "Présentation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -64,
+        -288
+      ],
+      "parameters": {
+        "content": "## Comptoral : les chiffres du pipeline en direct\nPar **Elie LISSODA**, automatisation marketing · [elie.koudujob.com](https://elie.koudujob.com)\n\nLa page du portfolio demande les chiffres du moment : n8n lit les étapes du pipeline, les affaires, les leads et les sociétés dans le vrai HubSpot de Comptoral. Il calcule le pipeline pondéré, le taux de gain, la part de chaque source, et la carte du Rhône : chaque société sans son nom, avec ce que le workflow du matin vient de lui faire. Le résultat est gardé cinq minutes, pour ne jamais solliciter HubSpot à chaque visite.\n\n**Mise en route** : relier la clé HubSpot (lecture des sociétés, contacts et affaires), puis publier. La page passe par un relais côté serveur, la clé ne quitte jamais n8n.\n\nUne question ? Je suis disponible sur [elie.koudujob.com](https://elie.koudujob.com) 😉",
+        "color": 2,
+        "width": 600,
+        "height": 386
+      }
+    },
+    {
+      "id": "be5c6be7-437d-4def-b5d8-6e2ee5cad948",
+      "name": "Étape 1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -48,
+        160
+      ],
+      "parameters": {
+        "content": "### 1. Recevoir\nLa page demande les chiffres du moment.",
+        "color": 7,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "e2cb4644-8bcd-4939-bbe8-7414ee794115",
+      "name": "Étape 2",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        176,
+        160
+      ],
+      "parameters": {
+        "content": "### 2. Cache\nChiffres gardés cinq minutes.",
+        "color": 7,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "e71f5ab7-1e89-49ca-b614-e8f70efd79f6",
+      "name": "Étape 3",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        400,
+        160
+      ],
+      "parameters": {
+        "content": "### 3. Encore frais ?\nOui : réponse immédiate, sans appel à HubSpot.",
+        "color": 7,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "f0382fc4-f590-436f-bc24-861a88c2e477",
+      "name": "Étape 4",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        624,
+        416
+      ],
+      "parameters": {
+        "content": "### 4. Étapes\nNoms et probabilités du pipeline.",
+        "color": 4,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "4524d490-1690-49bf-86d5-deae5cff0876",
+      "name": "Étape 5",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        848,
+        416
+      ],
+      "parameters": {
+        "content": "### 5. Affaires\nToutes les pages, cent par cent.",
+        "color": 4,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "b05f5596-77e8-4ef5-9310-172a57c56df0",
+      "name": "Étape 6",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1072,
+        416
+      ],
+      "parameters": {
+        "content": "### 6. Leads\nSource et score de chaque contact.",
+        "color": 4,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "619522d6-e10b-4242-8372-28386194d8cc",
+      "name": "Étape 8",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1520,
+        416
+      ],
+      "parameters": {
+        "content": "### 8. Calculer\nPipeline, sources, et la carte des sociétés.",
+        "color": 7,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "ca394dc1-eaa3-4e4b-89f8-c9c3b41a65ad",
+      "name": "Étape 9",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1744,
+        160
+      ],
+      "parameters": {
+        "content": "### 9. Répondre\nLes chiffres repartent vers la page.",
+        "color": 7,
+        "width": 210,
+        "height": 130
+      }
+    },
+    {
+      "id": "a66f3a83-df8f-4e4e-80d2-7a7ba47751c0",
+      "name": "Lire les sociétés",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1344,
+        560
+      ],
+      "parameters": {
+        "url": "https://api.hubapi.com/crm/v3/objects/companies?limit=100&properties=siren,city,zip,secteur_activite,score_lead,date_entree_lead,source_lead",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "hubspotAppToken",
+        "options": {
+          "timeout": 15000,
+          "pagination": {
+            "pagination": {
+              "paginationMode": "responseContainsNextURL",
+              "nextURL": "={{ $response.body.paging.next.link }}",
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ !($response.body.paging && $response.body.paging.next) }}",
+              "limitPagesFetched": true,
+              "maxRequests": 10
+            }
+          }
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000,
+      "executeOnce": true
+    },
+    {
+      "id": "bc538e34-3b00-4afa-9724-eea83dd328c8",
+      "name": "Étape 7",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1296,
+        416
+      ],
+      "parameters": {
+        "content": "### 7. Sociétés\nCommune, secteur et score, sans le nom.",
+        "color": 4,
+        "width": 210,
+        "height": 130
+      }
+    }
+  ],
+  "connections": {
+    "Recevoir la demande de la page": {
+      "main": [
+        [
+          {
+            "node": "Lire le cache de 5 min",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire le cache de 5 min": {
+      "main": [
+        [
+          {
+            "node": "Cache encore frais ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cache encore frais ?": {
+      "main": [
+        [
+          {
+            "node": "Répondre à la page",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Lire les étapes du pipeline",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire les étapes du pipeline": {
+      "main": [
+        [
+          {
+            "node": "Lire les affaires",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire les affaires": {
+      "main": [
+        [
+          {
+            "node": "Lire les leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculer les chiffres": {
+      "main": [
+        [
+          {
+            "node": "Répondre à la page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire les leads": {
+      "main": [
+        [
+          {
+            "node": "Lire les sociétés",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire les sociétés": {
+      "main": [
+        [
+          {
+            "node": "Calculer les chiffres",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

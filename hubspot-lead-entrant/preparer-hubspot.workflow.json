@@ -1,0 +1,189 @@
+{
+  "name": "Comptoral : préparer HubSpot",
+  "nodes": [
+    {
+      "id": "62780cca-c19d-41cc-ae0f-d4ebd95019d5",
+      "name": "Note Comptoral : préparer HubSpot",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -64,
+        -288
+      ],
+      "parameters": {
+        "content": "## Comptoral : préparer HubSpot\nPar **Elie LISSODA**, automatisation marketing · [elie.koudujob.com](https://elie.koudujob.com)\n\nÀ lancer une seule fois, avant les workflows Comptoral. Il crée dans votre HubSpot le groupe de propriétés « Comptoral » sur les entreprises, les contacts et les affaires : SIREN, code NAF, secteur, tranche d'effectif, source du lead, score sur 100, besoin, échéance, mission, motif de perte et date d'entrée du lead. Les listes reçoivent leurs choix, avec les valeurs internes qu'attendent les workflows.\n\n**Mise en route** : relier une clé d'application privée HubSpot avec les droits de schéma (crm.schemas.companies.write, crm.schemas.contacts.write, crm.schemas.deals.write), puis lancer. Une propriété qui existe déjà est signalée, jamais écrasée.\n\nUne question ? Je suis disponible sur [elie.koudujob.com](https://elie.koudujob.com) 😉",
+        "height": 386,
+        "width": 600,
+        "color": 2
+      }
+    },
+    {
+      "id": "293d8d7e-21b3-4c68-9067-3d323721962f",
+      "name": "Lancer une fois",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        304
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "e519aa7b-72ad-4214-81cc-e51d73c6e209",
+      "name": "Lister les propriétés à créer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        304
+      ],
+      "parameters": {
+        "jsCode": "// Le groupe « Comptoral » d'abord, puis ses propriétés, objet par objet.\nconst REQUETES = [\n {\n  \"methode\": \"POST\",\n  \"chemin\": \"/crm/v3/properties/companies/groups\",\n  \"corps\": {\n   \"name\": \"comptoral\",\n   \"label\": \"Comptoral\",\n   \"displayOrder\": -1\n  },\n  \"quoi\": \"Groupe Comptoral (companies)\"\n },\n {\n  \"methode\": \"POST\",\n  \"chemin\": \"/crm/v3/properties/contacts/groups\",\n  \"corps\": {\n   \"name\": \"comptoral\",\n   \"label\": \"Comptoral\",\n   \"displayOrder\": -1\n  },\n  \"quoi\": \"Groupe Comptoral (contacts)\"\n },\n {\n  \"methode\": \"POST\",\n  \"chemin\": \"/crm/v3/properties/deals/groups\",\n  \"corps\": {\n   \"name\": \"comptoral\",\n   \"label\": \"Comptoral\",\n   \"displayOrder\": -1\n  },\n  \"quoi\": \"Groupe Comptoral (deals)\"\n },\n {\n  \"methode\": \"POST\",\n  \"chemin\": \"/crm/v3/properties/companies/batch/create\",\n  \"corps\": {\n   \"inputs\": [\n    {\n     \"name\": \"siren\",\n     \"label\": \"SIREN\",\n     \"groupName\": \"comptoral\",\n     \"type\": \"string\",\n     \"fieldType\": \"text\",\n     \"description\": \"Identifiant SIRENE de la société (source : API Recherche d'entreprises).\",\n     \"hasUniqueValue\": true\n    },\n    {\n     \"name\": \"code_naf\",\n     \"label\": \"Code NAF\",\n     \"groupName\": \"comptoral\",\n     \"type\": \"string\",\n     \"fieldType\": \"text\",\n     \"description\": \"Activité principale déclarée (nomenclature INSEE).\"\n    },\n    {\n     \"name\": \"secteur_activite\",\n     \"label\": \"Secteur d'activité\",\n     \"groupName\": \"comptoral\",\n     \"type\": \"enumeration\",\n     \"fieldType\": \"select\",\n     \"description\": \"Regroupement du code NAF.\",\n     \"options\": [\n      {\n       \"label\": \"Bâtiment\",\n       \"value\": \"batiment\",\n       \"displayOrder\": 0\n      },\n      {\n       \"label\": \"Restauration\",\n       \"value\": \"restauration\",\n       \"displayOrder\": 1\n      },\n      {\n       \"label\": \"Commerce\",\n       \"value\": \"commerce\",\n       \"displayOrder\": 2\n      },\n      {\n       \"label\": \"Services aux entreprises\",\n       \"value\": \"services_aux_entreprises\",\n       \"displayOrder\": 3\n      },\n      {\n       \"label\": \"Services aux particuliers\",\n       \"value\": \"services_aux_particuliers\",\n       \"displayOrder\": 4\n      },\n      {\n       \"label\": \"Transport\",\n       \"value\": \"transport\",\n       \"displayOrder\": 5\n      },\n      {\n       \"label\": \"Santé\",\n       \"value\": \"sante\",\n       \"displayOrder\": 6\n      },\n      {\n       \"label\": \"Autre\",\n       \"value\": \"autre\",\n       \"displayOrder\": 7\n      }\n     ]\n    },\n    {\n     \"name\": \"tranche_effectif\",\n     \"label\": \"Tranche d'effectif\",\n     \"groupName\": \"comptoral\",\n     \"type\": \"enumeration\",\n     \"fieldType\": \"select\",\n     \"description\": \"Tranche d'effectif salarié publiée par l'INSEE.\",\n     \"options\": [\n      {\n       \"label\": \"0 salarié\",\n       \"value\": \"0_salarie\",\n       \"displayOrder\": 0\n      },\n      {\n       \"label\": \"1 à 2 salariés\",\n       \"value\": \"1_a_2_salaries\",\n       \"displayOrder\": 1\n      },\n      {\n       \"label\": \"3 à 5 salariés\",\n       \"value\": \"3_a_5_salaries\",\n       \"displayOrder\": 2\n      },\n      {\n       \"label\": \"6 à 9 salariés\",\n       \"value\": \"6_a_9_salaries\",\n       \"displayOrder\": 3\n      },\n      {\n       \"label\": \"10 à 19 salariés\",\n       \"value\": \"10_a_19_salaries\",\n       \"displayOrder\": 4\n      },\n      {\n       \"label\": \"20 à 49 salariés\",\n       \"value\": \"20_a_49_salaries\",\n       \"displayOrder\": 5\n      }\n     ]\n    },\n    {\n     \"name\": \"date_creation_societe\",\n     \"label\": \"Date de création de la société\",\n     \"groupName\": \"comptoral\",\n     \"type\": \"date\",\n     \"fieldType\": \"date\",\n     \"description\": \"Date de création au répertoire SIRENE.\"\n    },\n    {\n     \"name\": \"chiffre_affaires_publie\",\n     \"label\": \"Chiffre d'affaires publié (€)\",\n     \"groupName\": \"comptoral\",\n     \"type\": \"number\",\n     \"fieldType\": \"number\",\n     \"description\": \"Dernier chiffre d'affaires publié, quand la société le rend public.\"\n    },\n    {\n     \"name\": \"source_lead\",\n     \"label\": \"Source du lead\",\n     \"groupName\": \"comptoral\",\n     \"type\": \"enumeration\",\n     \"fieldType\": \"select\",\n     \"description\": \"Canal d'arrivée du lead.\",\n     \"options\": [\n      {\n       \"label\": \"Formulaire du site\",\n       \"value\": \"formulaire_du_site\",\n       \"displayOrder\": 0\n      },\n      {\n       \"label\": \"Import SIRENE\",\n       \"value\": \"import_sirene\",\n       \"displayOrder\": 1\n      },\n      {\n       \"label\": \"Veille BODACC\",\n       \"value\": \"veille_bodacc\",\n       \"displayOrder\": 2\n      },\n      {\n       \"label\": \"Recommandation\",\n       \"value\": \"recommandation\",\n       \"displayOrder\": 3\n      },\n      {\n       \"label\": \"Salon et événement\",\n       \"value\": \"salon_et_evenement\",\n       \"displayOrder\": 4\n      },\n      {\n       \"label\": \"Test du portfolio\",\n       \"value\": \"test_du_portfolio\",\n       \"displayOrder\": 5\n      }\n     ]\n    },\n    {\n     \"name\": \"score_lead\",\n     \"label\": \"Score du lead (sur 100)\",\n     \"groupName\": \"comptoral\",\n     \"type\": \"number\",\n     \"fieldType\": \"number\",\n     \"description\": \"Profil sur 60 + intention sur 40, calculé par n8n.\"\n    },\n    {\n     \"name\": \"detail_score\",\n     \"label\": \"Détail du score\",\n     \"groupName\": \"comptoral\",\n     \"type\": \"string\",\n     \"fieldType\": \"textarea\",\n     \"description\": \"Points accordés critère par critère.\"\n    },\n    {\n     \"name\": \"date_entree_lead\",\n     \"label\": \"Date d'entrée du lead\",\n     \"groupName\": \"comptoral\",\n     \"type\": \"datetime\",\n     \"fieldType\": \"date\",\n     \"description\": \"Date d'arrivée du lead dans le pipeline (la date de création HubSpot n'est pas modifiable par API).\"\n    }\n   ]\n  },\n  \"quoi\": \"10 propriétés (companies)\"\n },\n {\n  \"methode\": \"POST\",\n  \"chemin\": \"/crm/v3/properties/contacts/batch/create\",\n  \"corps\": {\n   \"inputs\": [\n    {\n     \"name\": \"source_lead\",\n     \"label\": \"Source du lead\",\n     \"groupName\": \"comptoral\",\n     \"type\": \"enumeration\",\n     \"fieldType\": \"select\",\n     \"description\": \"Canal d'arrivée du lead.\",\n     \"options\": [\n      {\n       \"label\": \"Formulaire du site\",\n       \"value\": \"formulaire_du_site\",\n       \"displayOrder\": 0\n      },\n      {\n       \"label\": \"Import SIRENE\",\n       \"value\": \"import_sirene\",\n       \"displayOrder\": 1\n      },\n      {\n       \"label\": \"Veille BODACC\",\n       \"value\": \"veille_bodacc\",\n       \"displayOrder\": 2\n      },\n      {\n       \"label\": \"Recommandation\",\n       \"value\": \"recommandation\",\n       \"displayOrder\": 3\n      },\n      {\n       \"label\": \"Salon et événement\",\n       \"value\": \"salon_et_evenement\",\n       \"displayOrder\": 4\n      },\n      {\n       \"label\": \"Test du portfolio\",\n       \"value\": \"test_du_portfolio\",\n       \"displayOrder\": 5\n      }\n     ]\n    },\n    {\n     \"name\": \"besoin_comptable\",\n     \"label\": \"Besoin exprimé\",\n     \"groupName\": \"comptoral\",\n     \"type\": \"enumeration\",\n     \"fieldType\": \"select\",\n     \"description\": \"Mission demandée dans le formulaire.\",\n     \"options\": [\n      {\n       \"label\": \"Tenue comptable\",\n       \"value\": \"tenue_comptable\",\n       \"displayOrder\": 0\n      },\n      {\n       \"label\": \"Création de société\",\n       \"value\": \"creation_de_societe\",\n       \"displayOrder\": 1\n      },\n      {\n       \"label\": \"Paie\",\n       \"value\": \"paie\",\n       \"displayOrder\": 2\n      },\n      {\n       \"label\": \"Conseil\",\n       \"value\": \"conseil\",\n       \"displayOrder\": 3\n      }\n     ]\n    },\n    {\n     \"name\": \"echeance_projet\",\n     \"label\": \"Échéance du projet\",\n     \"groupName\": \"comptoral\",\n     \"type\": \"enumeration\",\n     \"fieldType\": \"select\",\n     \"description\": \"Délai indiqué par le prospect.\",\n     \"options\": [\n      {\n       \"label\": \"Ce mois-ci\",\n       \"value\": \"ce_mois_ci\",\n       \"displayOrder\": 0\n      },\n      {\n       \"label\": \"Ce trimestre\",\n       \"value\": \"ce_trimestre\",\n       \"displayOrder\": 1\n      },\n      {\n       \"label\": \"Je me renseigne\",\n       \"value\": \"je_me_renseigne\",\n       \"displayOrder\": 2\n      }\n     ]\n    },\n    {\n     \"name\": \"score_lead\",\n     \"label\": \"Score du lead (sur 100)\",\n     \"groupName\": \"comptoral\",\n     \"type\": \"number\",\n     \"fieldType\": \"number\",\n     \"description\": \"Profil sur 60 + intention sur 40, calculé par n8n.\"\n    },\n    {\n     \"name\": \"date_entree_lead\",\n     \"label\": \"Date d'entrée du lead\",\n     \"groupName\": \"comptoral\",\n     \"type\": \"datetime\",\n     \"fieldType\": \"date\",\n     \"description\": \"Date d'arrivée du lead dans le pipeline (la date de création HubSpot n'est pas modifiable par API).\"\n    }\n   ]\n  },\n  \"quoi\": \"5 propriétés (contacts)\"\n },\n {\n  \"methode\": \"POST\",\n  \"chemin\": \"/crm/v3/properties/deals/batch/create\",\n  \"corps\": {\n   \"inputs\": [\n    {\n     \"name\": \"mission_comptable\",\n     \"label\": \"Mission\",\n     \"groupName\": \"comptoral\",\n     \"type\": \"enumeration\",\n     \"fieldType\": \"select\",\n     \"description\": \"Type de mission proposée.\",\n     \"options\": [\n      {\n       \"label\": \"Tenue comptable\",\n       \"value\": \"tenue_comptable\",\n       \"displayOrder\": 0\n      },\n      {\n       \"label\": \"Création de société\",\n       \"value\": \"creation_de_societe\",\n       \"displayOrder\": 1\n      },\n      {\n       \"label\": \"Paie\",\n       \"value\": \"paie\",\n       \"displayOrder\": 2\n      },\n      {\n       \"label\": \"Conseil\",\n       \"value\": \"conseil\",\n       \"displayOrder\": 3\n      }\n     ]\n    },\n    {\n     \"name\": \"source_lead\",\n     \"label\": \"Source du lead\",\n     \"groupName\": \"comptoral\",\n     \"type\": \"enumeration\",\n     \"fieldType\": \"select\",\n     \"description\": \"Canal d'arrivée du lead.\",\n     \"options\": [\n      {\n       \"label\": \"Formulaire du site\",\n       \"value\": \"formulaire_du_site\",\n       \"displayOrder\": 0\n      },\n      {\n       \"label\": \"Import SIRENE\",\n       \"value\": \"import_sirene\",\n       \"displayOrder\": 1\n      },\n      {\n       \"label\": \"Veille BODACC\",\n       \"value\": \"veille_bodacc\",\n       \"displayOrder\": 2\n      },\n      {\n       \"label\": \"Recommandation\",\n       \"value\": \"recommandation\",\n       \"displayOrder\": 3\n      },\n      {\n       \"label\": \"Salon et événement\",\n       \"value\": \"salon_et_evenement\",\n       \"displayOrder\": 4\n      },\n      {\n       \"label\": \"Test du portfolio\",\n       \"value\": \"test_du_portfolio\",\n       \"displayOrder\": 5\n      }\n     ]\n    },\n    {\n     \"name\": \"motif_perte\",\n     \"label\": \"Motif de perte\",\n     \"groupName\": \"comptoral\",\n     \"type\": \"enumeration\",\n     \"fieldType\": \"select\",\n     \"description\": \"Raison de la perte, en liste pour les rapports.\",\n     \"options\": [\n      {\n       \"label\": \"Plus de réponse après la proposition\",\n       \"value\": \"plus_de_reponse_apres_la_proposition\",\n       \"displayOrder\": 0\n      },\n      {\n       \"label\": \"Honoraires jugés trop élevés\",\n       \"value\": \"honoraires_juges_trop_eleves\",\n       \"displayOrder\": 1\n      },\n      {\n       \"label\": \"Projet reporté à l'an prochain\",\n       \"value\": \"projet_reporte_a_l_an_prochain\",\n       \"displayOrder\": 2\n      },\n      {\n       \"label\": \"Garde son expert-comptable actuel\",\n       \"value\": \"garde_son_expert_comptable_actuel\",\n       \"displayOrder\": 3\n      }\n     ]\n    },\n    {\n     \"name\": \"reference_demo\",\n     \"label\": \"Référence interne\",\n     \"groupName\": \"comptoral\",\n     \"type\": \"string\",\n     \"fieldType\": \"text\",\n     \"description\": \"Clé stable de l'affaire, sert à éviter les doublons.\",\n     \"hasUniqueValue\": true\n    },\n    {\n     \"name\": \"date_entree_lead\",\n     \"label\": \"Date d'entrée du lead\",\n     \"groupName\": \"comptoral\",\n     \"type\": \"datetime\",\n     \"fieldType\": \"date\",\n     \"description\": \"Date d'arrivée du lead dans le pipeline (la date de création HubSpot n'est pas modifiable par API).\"\n    }\n   ]\n  },\n  \"quoi\": \"5 propriétés (deals)\"\n }\n];\nreturn REQUETES.map(r => ({ json: r }));"
+      }
+    },
+    {
+      "id": "4f686936-5b48-4750-abfd-a1baf4c4c766",
+      "name": "Écrire dans HubSpot",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        448,
+        304
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "={{ $json.methode }}",
+        "url": "=https://api.hubapi.com{{ $json.chemin }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "hubspotAppToken",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.corps) }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 300
+            }
+          },
+          "timeout": 15000
+        }
+      }
+    },
+    {
+      "id": "87e4eabf-ed6a-4a3c-a736-93f1319efc9f",
+      "name": "Faire le bilan",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        304
+      ],
+      "parameters": {
+        "jsCode": "// Créé, déjà présent ou refusé : une ligne par requête, dans l'ordre.\nconst demandes = $('Lister les propriétés à créer').all();\nreturn $input.all().map((r, i) => {\n  const e = r.json.error;\n  const code = e ? String(e.httpCode || e.status || '') : '200';\n  let etat = 'créé';\n  if (e) etat = /409|already exists|existe/i.test(JSON.stringify(e)) ? 'déjà présent' : 'refusé : ' + (e.message || code);\n  return { json: { requete: demandes[i] ? demandes[i].json.quoi : '', etat } };\n});"
+      }
+    },
+    {
+      "id": "f6a61a97-5a62-407b-8112-b0e75206c711",
+      "name": "Note 1. Lancer",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -48,
+        160
+      ],
+      "parameters": {
+        "content": "### 1. Lancer\nUne seule fois, à la main.",
+        "height": 130,
+        "width": 210,
+        "color": 7
+      }
+    },
+    {
+      "id": "2b08aebf-03b2-42a0-9d7b-4bc23a2be527",
+      "name": "Note 2. Lister",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        176,
+        160
+      ],
+      "parameters": {
+        "content": "### 2. Lister\nLe groupe, puis les propriétés de chaque objet.",
+        "height": 130,
+        "width": 210,
+        "color": 7
+      }
+    },
+    {
+      "id": "47312218-8a3b-4592-b3ce-55f3d512068c",
+      "name": "Note 3. Écrire",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        400,
+        160
+      ],
+      "parameters": {
+        "content": "### 3. Écrire\nUne requête à la fois ; un refus ne bloque pas la suite.",
+        "height": 130,
+        "width": 210,
+        "color": 4
+      }
+    },
+    {
+      "id": "791fef37-5704-452a-8ae3-f05a001680cf",
+      "name": "Note 4. Bilan",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        624,
+        160
+      ],
+      "parameters": {
+        "content": "### 4. Bilan\nCréé, déjà présent ou refusé, ligne par ligne.",
+        "height": 130,
+        "width": 210,
+        "color": 7
+      }
+    }
+  ],
+  "connections": {
+    "Lancer une fois": {
+      "main": [
+        [
+          {
+            "node": "Lister les propriétés à créer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lister les propriétés à créer": {
+      "main": [
+        [
+          {
+            "node": "Écrire dans HubSpot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Écrire dans HubSpot": {
+      "main": [
+        [
+          {
+            "node": "Faire le bilan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
