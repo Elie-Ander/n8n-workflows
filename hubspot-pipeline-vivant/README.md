@@ -14,7 +14,7 @@ Il fait vivre le HubSpot de Comptoral, un cabinet d'expertise comptable fictif �
 2. **Lire le CRM.** Les affaires ouvertes, les leads chauds sans affaire, les contacts et les entreprises sans suite depuis un an.
 3. **Trouver de nouvelles sociétés.** L'API Recherche d'entreprises propose de vraies sociétés actives du Rhône, de moins de 50 salariés, dans une vingtaine d'activités. Celles déjà suivies sont écartées.
 4. **Décider la journée.** Des taux écrits, sans IA : chaque étape a sa chance d'avancer et sa chance de se perdre, pour près de 45 % d'affaires gagnées et six semaines de cycle en moyenne. Le motif de perte dépend de l'étape. Un à trois nouveaux leads arrivent.
-5. **Écrire, première passe.** Ce qui ne dépend d'aucun identifiant : étapes, statuts, cycles de vie, nouvelles fiches. La tâche en cours se ferme, la suivante s'ouvre, toujours un jour ouvré à 9 h.
+5. **Écrire, première passe.** Ce qui ne dépend d'aucun identifiant : étapes, statuts, cycles de vie, nouvelles fiches. La tâche en cours se ferme, la suivante s'ouvre, toujours un jour ouvré à 9 h. Une affaire gagnée ajoute sa mission aux métiers souscrits de la société : c'est la base des ventes croisées.
 6. **Écrire, seconde passe.** Les fiches créées ont leur identifiant : le contact rejoint son entreprise, l'affaire ses fiches, puis viennent les tâches et les notes des affaires closes.
 7. **Faire le ménage.** Un lead sans suite depuis un an quitte le CRM.
 8. **Rendre compte.** Le bilan du jour. Si HubSpot refuse une seule écriture, l'exécution échoue : l'erreur se voit tout de suite dans n8n.

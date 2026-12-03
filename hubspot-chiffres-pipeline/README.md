@@ -11,7 +11,7 @@ Il alimente la page du HubSpot de Comptoral, un cabinet d'expertise comptable fi
 1. **Recevoir.** La page demande les chiffres par un appel GET. Seule l'origine de votre site est acceptée.
 2. **Lire le cache.** Si les chiffres ont moins de cinq minutes, ils repartent tout de suite.
 3. **Lire HubSpot.** Les étapes du pipeline avec leur probabilité, les affaires, les leads et les sociétés.
-4. **Calculer.** Le montant ouvert et le pipeline pondéré, les signatures, le taux de gain, la répartition par étape et par source, les leads chauds à rappeler.
+4. **Calculer.** Le montant ouvert et le pipeline pondéré, les signatures, le taux de gain, la répartition par étape et par source, les leads chauds à rappeler : score de 70 ou plus, pas encore traités et pas déjà clients, comme dans la vue HubSpot.
 5. **Dessiner la carte.** Pour chaque société : son statut, son secteur, sa ville et son code postal, et ce que le workflow du matin vient de lui faire. Jamais son nom.
 6. **Répondre.** Un JSON prêt à afficher, gardé cinq minutes dans les données du workflow.
 
